@@ -1,0 +1,193 @@
+/* =========================================================
+   Restaurant Tycoon – Spielschleife, Speichern & Laden
+   ========================================================= */
+'use strict';
+
+const Main = (() => {
+  const KEY = 'restaurantTycoon.save.v1';
+  let lastReal = Date.now(), lastSave = 0;
+  let lastPush = 0, pushing = false, pulling = false;
+  const PUSH_EVERY = 30 * 1000; // Online-Abgleich alle 30 Sekunden
+
+  function save() {
+    const S = Engine.S; if (!S) return;
+    S.savedAt = Date.now();
+    try { localStorage.setItem(KEY, JSON.stringify(S)); lastSave = Date.now(); }
+    catch (e) { console.warn('Speichern fehlgeschlagen', e); }
+  }
+  function hasSave() { try { return !!localStorage.getItem(KEY); } catch (e) { return false; } }
+
+  function applyLoaded(S) {
+    Engine.S = S;
+    if (S.flags && S.flags.mw27) GD.minWage = 14.60;
+    S.pending = S.pending || [];
+    S.speed = 1;
+    for (const p of S.pending) if (!p.deadline) p.deadline = S.time + 3 * U.HOUR;
+    Marketing.ensure(S);
+    Engine.migrate();
+    lastReal = Date.now();
+    if (S.offlineOn !== false && !S.over) {
+      const res = Engine.catchUp(Date.now() - (S.savedAt || Date.now()));
+      if (res && res.minutes >= 5) UI.st.offline = res;
+    }
+    save();
+  }
+  function loadGame() {
+    try {
+      const S = JSON.parse(localStorage.getItem(KEY));
+      if (!S || !S.version) throw new Error('kein Spielstand');
+      applyLoaded(S);
+    } catch (e) {
+      console.error(e);
+      UI.toast('Spielstand konnte nicht geladen werden.', true);
+      UI.st.setup.step = 1;
+    }
+  }
+  function startNew(setup) {
+    Engine.newGame({ name: setup.name, type: setup.type, theme: setup.theme, difficulty: setup.difficulty, location: setup.location });
+    Engine.S.offlineOn = true;
+    UI.st.tab = 'status';
+    lastReal = Date.now();
+    save();
+  }
+  function reset() {
+    try { localStorage.removeItem(KEY); } catch (e) { /* egal */ }
+    Cloud.off(); // ein neues Restaurant überschreibt nicht den Online-Spielstand
+    Engine.S = null;
+    UI.st.setup = { step: 1, name: '', type: 'restaurant', theme: 'italienisch', difficulty: 'mittel', location: null };
+    UI.st.offline = null;
+  }
+  function exportSave() {
+    save();
+    const S = Engine.S, json = JSON.stringify(S);
+    const done = () => UI.toast('Spielstand in die Zwischenablage kopiert – z. B. in einer Notiz speichern.');
+    const download = () => {
+      try {
+        const blob = new Blob([json], { type: 'application/json' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `${S.name.replace(/[^\wäöüÄÖÜß -]/g, '').trim() || 'restaurant'}-${U.dkey(S.time)}.json`;
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+        UI.toast('Spielstand als Datei gespeichert.');
+      } catch (e) { UI.toast('Sichern hier nicht möglich.', true); }
+    };
+    try { navigator.clipboard.writeText(json).then(done, download); } catch (e) { download(); }
+  }
+  function importText(txt) {
+    try {
+      const S = JSON.parse(String(txt).trim());
+      if (!S.version || !S.theme) throw new Error();
+      S.savedAt = Date.now();
+      applyLoaded(S);
+      UI.toast('Spielstand geladen.');
+      return true;
+    } catch (e) { UI.toast('Das ist kein gültiger Spielstand.', true); return false; }
+  }
+  function importSave() {
+    const inp = document.createElement('input');
+    inp.type = 'file'; inp.accept = '.json,application/json';
+    inp.onchange = () => {
+      const f = inp.files[0]; if (!f) return;
+      const rd = new FileReader();
+      rd.onload = () => {
+        try {
+          const S = JSON.parse(rd.result);
+          if (!S.version || !S.theme) throw new Error();
+          S.savedAt = Date.now();
+          applyLoaded(S);
+          UI.toast('Spielstand importiert.');
+          UI.render();
+        } catch (e) { UI.toast('Ungültige Spielstand-Datei.', true); UI.render(); }
+      };
+      rd.readAsText(f);
+    };
+    inp.click();
+  }
+
+  /* ---------- Geräte-Sync ---------- */
+  async function cloudPush(keepalive) {
+    if (!Cloud.on || !Engine.S || pushing || pulling) return;
+    pushing = true; lastPush = Date.now();
+    try {
+      save();
+      const r = await Cloud.push(Engine.S, { keepalive });
+      if (r === 'conflict') { pushing = false; await cloudPull(); }
+    } catch (e) { console.warn('Sync fehlgeschlagen', e); }
+    finally { pushing = false; }
+  }
+  // Holt einen neueren Online-Stand (z. B. vom Handy) und übernimmt ihn
+  async function cloudPull() {
+    if (!Cloud.on || pulling) return;
+    pulling = true;
+    try {
+      const data = await Cloud.pullIfNewer();
+      if (data && data.version) {
+        if (Engine.S) {
+          applyLoaded(data);
+          UI.toast('Neuerer Spielstand von einem anderen Gerät übernommen.');
+        } else {
+          try { localStorage.setItem(KEY, JSON.stringify(data)); } catch (e) { /* egal */ }
+          if (UI.st.setup.step === 1) UI.st.setup.step = 0;
+        }
+      }
+    } catch (e) { console.warn('Abruf fehlgeschlagen', e); }
+    finally { pulling = false; lastPush = Date.now(); }
+  }
+  async function syncCreate() {
+    if (!Engine.S) return;
+    save();
+    try { await Cloud.create(Engine.S); lastPush = Date.now(); UI.toast('Sync aktiv – dein Spielstand ist jetzt online.'); }
+    catch (e) { UI.toast('Sync konnte nicht aktiviert werden. Internet prüfen.', true); }
+  }
+  async function syncJoin(code) {
+    try {
+      const data = await Cloud.join(code);
+      applyLoaded(data);
+      lastPush = Date.now();
+      UI.st.tab = 'status'; UI.st.syncOpen = false;
+      UI.toast('Spielstand geladen – Sync ist aktiv.');
+    } catch (e) {
+      UI.toast(Cloud.status.error === 'offline' ? 'Keine Internetverbindung.' : (e.message || 'Verbinden fehlgeschlagen.'), true);
+    }
+  }
+  function syncOff() { Cloud.off(); UI.toast('Sync auf diesem Gerät beendet.'); }
+
+  function loop() {
+    const now = Date.now();
+    const dt = Math.min(now - lastReal, 10 * 60 * 1000);
+    lastReal = now;
+    const S = Engine.S;
+    if (S && !S.over) Engine.advance(dt); // immer Echtzeit
+    UI.render();
+    if (S && now - lastSave > 10000) save();
+    // Nur das Gerät, auf dem gerade gespielt wird, lädt hoch
+    if (S && Cloud.on && document.visibilityState === 'visible' && now - lastPush > PUSH_EVERY) cloudPush();
+  }
+
+  function boot() {
+    UI.init();
+    if (hasSave()) UI.st.setup.step = 0;
+    UI.render();
+    setInterval(loop, 250);
+    cloudPull(); // beim Start nachsehen, ob auf einem anderen Gerät weitergespielt wurde
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') { save(); lastPush = 0; cloudPush(true); }
+      else if (Engine.S && Engine.S.offlineOn !== false) {
+        // Nach langer Inaktivität im Hintergrund die fehlende Zeit in Echtzeit nachholen
+        const gap = Date.now() - lastReal;
+        if (gap > 60 * 1000) {
+          const res = Engine.catchUp(gap);
+          lastReal = Date.now();
+          if (res && res.minutes >= 30) UI.st.offline = res;
+        }
+      }
+      if (document.visibilityState === 'visible') cloudPull();
+    });
+    window.addEventListener('beforeunload', save);
+  }
+
+  return { boot, save, loadGame, startNew, reset, exportSave, importSave, importText, syncCreate, syncJoin, syncOff };
+})();
+
+document.addEventListener('DOMContentLoaded', Main.boot);

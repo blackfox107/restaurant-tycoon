@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#14120e">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>Restaurant Tycoon</title>
+  <meta name="claude:search" content="Echtzeit-Restaurant-Managementspiel im Dashboard-Stil. Man gründet ein Restaurant, wählt Betriebsart, Küche und Standort, stellt Personal ein, baut eigene Rezepte aus einem Produktkatalog, bestellt Ware, wirbt und verwaltet Finanzen. Dunkle, warme Oberfläche mit Live-Sitzplan und Kennzahlen; ähnlich einer Wirtschaftssimulation bzw. einem Tycoon-Spiel.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=DM+Sans:wght@400;500;700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div id="app"></div>
+  <script src="js/data.js"></script>
+  <script src="js/engine.js"></script>
+  <script src="js/events.js"></script>
+  <script src="js/marketing.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/cloud.js"></script>
+  <script src="js/main.js"></script>
+  <script>
+    // Tabellen auf dem Handy als Karten: jede Zelle bekommt ihre Spaltenüberschrift
+    new MutationObserver(() => {
+      for (const c of document.querySelectorAll('.stack td:not([data-l])')) {
+        let i = 0, p = c; while ((p = p.previousElementSibling)) i += p.colSpan;
+        const t = c.closest('table'); c.dataset.l = (t && t.tHead && t.tHead.rows[0].cells[i]) ? t.tHead.rows[0].cells[i].textContent : '';
+      }
+    }).observe(document, { childList: true, subtree: true });
+  </script>
+</body>
+</html>
