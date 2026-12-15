@@ -149,32 +149,62 @@ P('balsamico',        'Aceto Balsamico di Modena',       '🍶', 'trocken', 'l',
 P('tortilla',         'Tortilla-Fladen',                 '🫓', 'trocken', 'Stk',  0.25,  21, false, { s: 2 },                      null,       'brot',      2, { w: 0.05 });
 P('pizzateig',        'Pizzateigling',                   '🍕', 'trocken', 'Stk',  0.55,   5, true,  { m: 1 },                      'teig',     null,       10, { w: 0.25 });
 
-// Getränke laufen separat (nicht im Rezept-Katalog)
-GD.products.getraenke = { id: 'getraenke', name: 'Getränke (gemischt)', icon: '🥤', cat: 'drinks', unit: 'Getränk', price: 0.95, shelf: 365, cool: false, w: 0.4, por: {} };
+// Getränke laufen separat (nicht im Rezept-Katalog). „getraenke“ = Altbestand aus früheren Versionen.
+GD.products.getraenke = { id: 'getraenke', name: 'Getränke (gemischt, Altbestand)', icon: '🥤', cat: 'drinks', unit: 'Getränk', price: 0.95, shelf: 365, cool: false, w: 0.4, por: {}, legacy: true };
+
+/* ---------- Getränkekarte ----------
+   cost: Einkauf pro Getränk (netto) · price: übliche Gästeerwartung (Klassisches Restaurant, Mittelwert)
+   mix: Anteil je Betriebsart · alc: alkoholisch · bar: braucht eine Barkraft */
+GD.drinkCats = {
+  soft:     { name: 'Softdrinks & Wasser', icon: '🥤', cost: 0.55, price: 3.6, shelf: 365, alc: false },
+  kaffee:   { name: 'Kaffee & Tee',        icon: '☕', cost: 0.38, price: 3.3, shelf: 180, alc: false },
+  bier:     { name: 'Bier (0,4 l)',        icon: '🍺', cost: 0.95, price: 4.6, shelf: 120, alc: true },
+  wein:     { name: 'Wein (0,2 l)',        icon: '🍷', cost: 1.70, price: 6.8, shelf: 365, alc: true },
+  cocktail: { name: 'Cocktails & Longdrinks', icon: '🍹', cost: 2.30, price: 9.8, shelf: 365, alc: true, bar: true }
+};
+GD.drinkMix = {
+  restaurant: { soft: .36, kaffee: .12, bier: .24, wein: .22, cocktail: .06 },
+  fine:       { soft: .2, kaffee: .12, bier: .05, wein: .55, cocktail: .08 },
+  bistro:     { soft: .28, kaffee: .46, bier: .1, wein: .12, cocktail: .04 },
+  fastfood:   { soft: .84, kaffee: .09, bier: .07, wein: 0, cocktail: 0 },
+  kalt:       { soft: .54, kaffee: .42, bier: .04, wein: 0, cocktail: 0 },
+  imbiss:     { soft: .64, kaffee: .1, bier: .26, wein: 0, cocktail: 0 }
+};
+for (const k in GD.drinkCats) {
+  const d = GD.drinkCats[k];
+  GD.products['getr_' + k] = { id: 'getr_' + k, name: d.name, icon: d.icon, cat: 'drinks', unit: 'Getränk', price: d.cost, shelf: d.shelf, cool: false, w: 0.4, por: {}, drink: k };
+}
+
+/* ---------- Ernährung: was ist Fleisch/Fisch, was ist tierisch? ---------- */
+GD.meatTags = ['rind', 'schwein', 'gefluegel', 'lamm', 'wild', 'fisch', 'meeres'];
+for (const k of ['kaviar', 'forellenkaviar', 'wagyu', 'hummer', 'jakobsmuscheln', 'austern', 'iberico']) GD.products[k].meat = true;
+for (const k of ['tagliatelle', 'spaetzle', 'knoedel', 'burgerbun', 'vanilleeis']) GD.products[k].animal = true;
+GD.isMeat = p => !!p && (p.cat === 'fleisch' || p.meat || GD.meatTags.includes(p.tag));
+GD.isAnimal = p => !!p && (GD.isMeat(p) || p.cat === 'milch' || p.animal);
 // Alias für ältere Programmteile
 GD.ingredients = GD.products;
 
 /* ---------- 20 Saucen (Kosten pro Portion inkl. Fond, Sahne, Gewürze) ---------- */
 GD.sauces = {
-  jus:         { name: 'Bratenjus / dunkle Sauce',     icon: '🟫', cost: 0.45, fits: ['rind', 'schwein', 'lamm', 'wild', 'gefluegel'] },
-  rahm:        { name: 'Rahmsauce',                     icon: '🤍', cost: 0.40, fits: ['schwein', 'gefluegel', 'veggie', 'pasta', 'rind', 'wild'] },
-  pfeffer:     { name: 'Pfefferrahm',                   icon: '🌶️', cost: 0.55, fits: ['rind', 'schwein', 'wild'] },
-  jaeger:      { name: 'Champignon-Rahm (Jäger)',       icon: '🍄', cost: 0.60, fits: ['schwein', 'gefluegel', 'rind', 'veggie', 'pasta'] },
-  hollandaise: { name: 'Sauce Hollandaise',             icon: '🟡', cost: 0.50, fits: ['fisch', 'veggie', 'gefluegel', 'meeres'] },
-  bearnaise:   { name: 'Sauce Béarnaise',               icon: '🌿', cost: 0.60, fits: ['rind', 'fisch', 'lamm'] },
+  jus:         { meat: true, name: 'Bratenjus / dunkle Sauce',     icon: '🟫', cost: 0.45, fits: ['rind', 'schwein', 'lamm', 'wild', 'gefluegel'] },
+  rahm:        { animal: true, name: 'Rahmsauce',                     icon: '🤍', cost: 0.40, fits: ['schwein', 'gefluegel', 'veggie', 'pasta', 'rind', 'wild'] },
+  pfeffer:     { animal: true, name: 'Pfefferrahm',                   icon: '🌶️', cost: 0.55, fits: ['rind', 'schwein', 'wild'] },
+  jaeger:      { animal: true, name: 'Champignon-Rahm (Jäger)',       icon: '🍄', cost: 0.60, fits: ['schwein', 'gefluegel', 'rind', 'veggie', 'pasta'] },
+  hollandaise: { animal: true, name: 'Sauce Hollandaise',             icon: '🟡', cost: 0.50, fits: ['fisch', 'veggie', 'gefluegel', 'meeres'] },
+  bearnaise:   { animal: true, name: 'Sauce Béarnaise',               icon: '🌿', cost: 0.60, fits: ['rind', 'fisch', 'lamm'] },
   tomate:      { name: 'Tomatensauce (Pomodoro)',       icon: '🍅', cost: 0.30, fits: ['pasta', 'veggie', 'teig', 'fisch', 'meeres', 'gefluegel', 'rind'] },
-  pesto:       { name: 'Pesto Genovese',                icon: '🌱', cost: 0.70, fits: ['pasta', 'veggie', 'gefluegel', 'fisch', 'teig'] },
-  mayo:        { name: 'Mayonnaise / Aioli',            icon: '🥚', cost: 0.20, fits: ['rind', 'schwein', 'gefluegel', 'fisch', 'meeres', 'veggie'] },
-  weisswein:   { name: 'Weißwein-Butter-Sauce',         icon: '🍷', cost: 0.55, fits: ['fisch', 'meeres', 'gefluegel', 'veggie'] },
+  pesto:       { animal: true, name: 'Pesto Genovese',                icon: '🌱', cost: 0.70, fits: ['pasta', 'veggie', 'gefluegel', 'fisch', 'teig'] },
+  mayo:        { animal: true, name: 'Mayonnaise / Aioli',            icon: '🥚', cost: 0.20, fits: ['rind', 'schwein', 'gefluegel', 'fisch', 'meeres', 'veggie'] },
+  weisswein:   { animal: true, name: 'Weißwein-Butter-Sauce',         icon: '🍷', cost: 0.55, fits: ['fisch', 'meeres', 'gefluegel', 'veggie'] },
   curry:       { name: 'Kokos-Curry',                   icon: '🍛', cost: 0.55, fits: ['gefluegel', 'veggie', 'meeres', 'lamm', 'fisch'] },
   teriyaki:    { name: 'Teriyaki',                      icon: '🥢', cost: 0.40, fits: ['gefluegel', 'fisch', 'rind', 'veggie', 'schwein', 'meeres'] },
   suesssauer:  { name: 'Süß-sauer',                     icon: '🥡', cost: 0.35, fits: ['schwein', 'gefluegel', 'veggie', 'meeres'] },
   bbq:         { name: 'BBQ-Sauce',                     icon: '🔥', cost: 0.35, fits: ['schwein', 'rind', 'gefluegel'] },
-  tzatziki:    { name: 'Joghurt-Kräuter (Tzatziki)',    icon: '🥒', cost: 0.35, fits: ['lamm', 'gefluegel', 'veggie', 'schwein', 'meeres', 'fisch'] },
+  tzatziki:    { animal: true, name: 'Joghurt-Kräuter (Tzatziki)',    icon: '🥒', cost: 0.35, fits: ['lamm', 'gefluegel', 'veggie', 'schwein', 'meeres', 'fisch'] },
   chimichurri: { name: 'Chimichurri / Salsa Verde',     icon: '🌿', cost: 0.50, fits: ['rind', 'lamm', 'fisch', 'veggie', 'gefluegel'] },
-  senf:        { name: 'Senf-Dill-Sauce',               icon: '🟨', cost: 0.35, fits: ['fisch', 'schwein', 'veggie'] },
-  vanille:     { name: 'Vanillesauce',                  icon: '🍦', cost: 0.35, fits: ['dessert'], sweet: true },
-  schoko:      { name: 'Schokoladensauce',              icon: '🍫', cost: 0.55, fits: ['dessert'], sweet: true },
+  senf:        { animal: true, name: 'Senf-Dill-Sauce',               icon: '🟨', cost: 0.35, fits: ['fisch', 'schwein', 'veggie'] },
+  vanille:     { animal: true, name: 'Vanillesauce',                  icon: '🍦', cost: 0.35, fits: ['dessert'], sweet: true },
+  schoko:      { animal: true, name: 'Schokoladensauce',              icon: '🍫', cost: 0.55, fits: ['dessert'], sweet: true },
   beeren:      { name: 'Beeren-Coulis',                 icon: '🍓', cost: 0.60, fits: ['dessert'], sweet: true }
 };
 
@@ -304,7 +334,7 @@ GD.types = {
     hours: HRS([[true, '11:30', '21:00'], [false, '11:30', '22:00', 1], [true, '11:30', '22:00', 1], [true, '11:30', '22:00', 1], [true, '11:30', '22:00', 1], [true, '11:30', '23:00', 1], [true, '11:30', '23:00']]) },
   fine: { name: 'Fine Dining', icon: '🥂', desc: 'Gehobene Küche, wenige Gäste, hohe Preise – und sehr hohe Ansprüche an Küche und Ambiente.',
     seats: 26, demand: 0.42, priceMul: 1.65, basics: 0.9, service: 0.6, prep: 1.4, stay: 1.8, takeaway: 0, strict: 1.2, patience: 1.3, pV: 0.8, pD: 0.7, drinks: 1.7, drinkPrice: 7.5, energy: 1.15, rent: 1.15, theme: 'franzoesisch',
-    curve: H24({ 12: 0.25, 13: 0.2, 17: 0.1, 18: 0.55, 19: 1, 20: 1, 21: 0.65, 22: 0.25 }),
+    curve: H24({ 0: 0.03, 12: 0.25, 13: 0.2, 17: 0.1, 18: 0.55, 19: 1, 20: 1, 21: 0.65, 22: 0.25, 23: 0.1 }),
     hours: HRS([[false, '18:00', '23:00'], [false, '18:00', '23:00'], [false, '18:00', '23:00'], [true, '18:00', '23:00'], [true, '18:00', '23:00'], [true, '18:00', '23:30'], [true, '18:00', '23:30']]) },
   bistro: { name: 'Bistro & Café', icon: '☕', desc: 'Vom Frühstück bis zum Feierabend: viele kleine Besuche, Kaffee und Kuchen bringen Umsatz.',
     seats: 30, demand: 0.45, priceMul: 0.85, basics: 0.3, service: 1.15, prep: 0.8, stay: 0.85, takeaway: 0.15, strict: 0.95, patience: 0.9, pV: 0.12, pD: 0.4, drinks: 1.15, drinkPrice: 3.6, energy: 0.9, rent: 0.95, theme: null,
@@ -312,7 +342,7 @@ GD.types = {
     hours: HRS([[true, '09:00', '17:00'], [true, '08:00', '19:00'], [true, '08:00', '19:00'], [true, '08:00', '19:00'], [true, '08:00', '19:00'], [true, '08:00', '20:00'], [true, '09:00', '20:00']]) },
   fastfood: { name: 'Fast Food', icon: '🍟', desc: 'Bestellen an der Theke, schnelle Küche, viel Laufkundschaft und zum Mitnehmen. Günstige Preise, große Menge.',
     seats: 36, demand: 1.55, priceMul: 0.72, basics: 0.2, dishes: 0.5, service: 2.1, prep: 0.5, stay: 0.45, takeaway: 0.45, strict: 0.95, patience: 0.5, pV: 0.25, pD: 0.2, drinks: 0.8, drinkPrice: 2.9, energy: 1.1, rent: 1, theme: 'fastfood',
-    curve: H24({ 10: 0.15, 11: 0.55, 12: 1, 13: 0.85, 14: 0.45, 15: 0.35, 16: 0.4, 17: 0.6, 18: 0.85, 19: 0.8, 20: 0.6, 21: 0.45, 22: 0.35, 23: 0.25 }),
+    curve: H24({ 0: 0.18, 1: 0.1, 2: 0.05, 10: 0.15, 11: 0.55, 12: 1, 13: 0.85, 14: 0.45, 15: 0.35, 16: 0.4, 17: 0.6, 18: 0.85, 19: 0.8, 20: 0.6, 21: 0.45, 22: 0.35, 23: 0.25 }),
     hours: HRS([[true, '11:00', '23:00'], [true, '11:00', '23:00'], [true, '11:00', '23:00'], [true, '11:00', '23:00'], [true, '11:00', '23:00'], [true, '11:00', '24:00'], [true, '11:00', '24:00']]) },
   kalt: { name: 'Kalte Küche / Sandwichbar', icon: '🥪', desc: 'Sandwiches, Wraps und Salate – kaum Kochen, kleiner Laden, starkes Frühstücks- und Mittagsgeschäft, viel zum Mitnehmen.',
     seats: 16, demand: 1.25, priceMul: 0.62, basics: 0.15, dishes: 0.5, service: 2.5, prep: 0.35, stay: 0.5, takeaway: 0.6, strict: 0.97, patience: 0.5, pV: 0.1, pD: 0.25, drinks: 0.8, drinkPrice: 2.6, energy: 0.55, rent: 0.6, theme: 'kalt',
@@ -320,9 +350,14 @@ GD.types = {
     hours: HRS([[false, '08:00', '14:00'], [true, '07:00', '16:00'], [true, '07:00', '16:00'], [true, '07:00', '16:00'], [true, '07:00', '16:00'], [true, '07:00', '16:00'], [true, '08:00', '14:00']]) },
   imbiss: { name: 'Imbiss & Streetfood', icon: '🌯', desc: 'Kleiner Laden mit Theke und ein paar Stehtischen, fast alles zum Mitnehmen. Niedrige Miete, niedrige Preise, späte Kundschaft.',
     seats: 12, demand: 1.1, priceMul: 0.68, basics: 0.2, dishes: 0.5, service: 2.2, prep: 0.6, stay: 0.45, takeaway: 0.7, strict: 0.92, patience: 0.55, pV: 0.12, pD: 0.08, drinks: 0.8, drinkPrice: 2.7, energy: 0.8, rent: 0.5, theme: 'tuerkisch',
-    curve: H24({ 11: 0.5, 12: 1, 13: 0.8, 14: 0.4, 15: 0.3, 16: 0.35, 17: 0.55, 18: 0.8, 19: 0.75, 20: 0.6, 21: 0.5, 22: 0.45, 23: 0.35 }),
+    curve: H24({ 0: 0.3, 1: 0.22, 2: 0.14, 3: 0.06, 11: 0.5, 12: 1, 13: 0.8, 14: 0.4, 15: 0.3, 16: 0.35, 17: 0.55, 18: 0.8, 19: 0.75, 20: 0.6, 21: 0.5, 22: 0.45, 23: 0.35 }),
     hours: HRS([[true, '12:00', '22:00'], [true, '11:00', '23:00'], [true, '11:00', '23:00'], [true, '11:00', '23:00'], [true, '11:00', '23:00'], [true, '11:00', '24:00'], [true, '11:00', '24:00']]) }
 };
+
+/* ---------- Lieferdienst (Plattform) ---------- */
+GD.deliveryFee = 0.30;                                     // Provision der Plattform vom Bruttoumsatz
+GD.deliveryShare = { stadt: 0.22, kueste: 0.11, dorf: 0.06 };   // zusätzliche Bestellungen relativ zur Laufkundschaft
+GD.deliveryType = { restaurant: 1, fine: 0.15, bistro: 0.6, fastfood: 1.3, kalt: 0.8, imbiss: 1.4 };
 
 GD.maxRecipes = 40;      // gespeicherte Rezepte
 GD.maxOnMenu = 16;       // gleichzeitig auf der Karte
@@ -374,8 +409,76 @@ GD.locations = {
 GD.roles = {
   koch:     { name: 'Koch/Köchin',   icon: '👨‍🍳', baseWage: 17.5, wageRange: [14.5, 24] },
   kellner:  { name: 'Servicekraft',  icon: '🤵', baseWage: 14.5, wageRange: [13.9, 18] },
-  spueler:  { name: 'Spülkraft',     icon: '🧽', baseWage: 13.9, wageRange: [13.9, 15.5] }
+  spueler:  { name: 'Spülkraft',     icon: '🧽', baseWage: 13.9, wageRange: [13.9, 15.5] },
+  chef:     { name: 'Küchenchef/in',  icon: '🧑‍🍳', baseWage: 23.5, wageRange: [19, 32], desc: 'Kocht mit und führt die Küche: bessere Qualität, schnellere Abläufe, motiviertere Köche.' },
+  bar:      { name: 'Barkraft',       icon: '🍸', baseWage: 15.2, wageRange: [13.9, 19], desc: 'Nötig für Cocktails, verkauft mehr Getränke und entlastet den Service.' }
 };
+GD.vacationDays = 24;      // gesetzlicher Mindesturlaub bei 6-Tage-Woche ≈ 24 Werktage
+GD.probationDays = 180;    // Probezeit 6 Monate
+
+/* ---------- Gästetypen ---------- */
+GD.segments = {
+  paare:     { name: 'Paare',           icon: '💑', sizes: [2, 2, 2, 2, 3, 4], budget: 1.05, veg: .14, vegan: .05, pV: 1.2, pD: 1.2, patience: 1.0, drinks: { wein: 1.6, cocktail: 1.3 } },
+  familie:   { name: 'Familien',        icon: '👨‍👩‍👧', sizes: [3, 4, 4, 5, 6], budget: 0.85, veg: .1, vegan: .03, pV: 0.6, pD: 1.5, patience: 0.8, drinks: { soft: 2, bier: .6, wein: .5, cocktail: .2 } },
+  business:  { name: 'Geschäftsleute',  icon: '💼', sizes: [1, 1, 2, 2, 3, 4], budget: 1.25, veg: .12, vegan: .04, pV: 1.0, pD: 0.6, patience: 0.75, drinks: { kaffee: 1.8, wein: 1.2, bier: .6 } },
+  touristen: { name: 'Touristen',       icon: '📸', sizes: [2, 2, 3, 4, 4], budget: 1.1, veg: .12, vegan: .04, pV: 1.0, pD: 1.1, patience: 1.1, drinks: { bier: 1.4, wein: 1.2 } },
+  studis:    { name: 'Studierende',     icon: '🎓', sizes: [1, 2, 2, 3, 4], budget: 0.7, veg: .3, vegan: .12, pV: 0.5, pD: 0.7, patience: 0.9, drinks: { bier: 1.6, cocktail: 1.4, wein: .6, kaffee: 1.2 } },
+  senioren:  { name: 'Senioren',        icon: '👵', sizes: [1, 2, 2, 3, 4], budget: 0.95, veg: .08, vegan: .01, pV: 1.1, pD: 1.5, patience: 1.25, drinks: { kaffee: 1.8, wein: 1.1, cocktail: .2, bier: .8 } }
+};
+GD.segmentMix = {
+  stadt:  { paare: .24, familie: .12, business: .24, touristen: .1, studis: .2, senioren: .1 },
+  dorf:   { paare: .24, familie: .3, business: .05, touristen: .05, studis: .05, senioren: .31 },
+  kueste: { paare: .22, familie: .24, business: .03, touristen: .3, studis: .08, senioren: .13 }
+};
+GD.segmentType = {
+  fine:     { paare: 1.8, business: 1.4, familie: .4, studis: .2 },
+  bistro:   { senioren: 1.4, studis: 1.2 },
+  fastfood: { studis: 1.8, familie: 1.6, senioren: .4, paare: .7 },
+  kalt:     { business: 1.6, studis: 1.4, senioren: .6 },
+  imbiss:   { studis: 1.8, senioren: .4, business: .8 }
+};
+
+/* ---------- Lieferanten ---------- */
+GD.suppliers = {
+  grossmarkt: { name: 'Großmarkt (C+C)',       icon: '🏬', price: 1.0,  q: 0,  shelf: 1.0,  demand: 0,    desc: 'Der Standard: solide Ware zu normalen Großhandelspreisen.' },
+  discount:   { name: 'Discount-Großhandel',   icon: '🏷️', price: 0.88, q: -5, shelf: 0.85, demand: -0.01, desc: '12 % günstiger, aber spürbar schlechtere Qualität und kürzere Haltbarkeit.' },
+  regional:   { name: 'Regionale Erzeuger',    icon: '🚜', price: 1.18, q: 4,  shelf: 1.2,  demand: 0.03, desc: 'Frisch vom Hof: bessere Qualität, hält länger, „regional“ zieht Gäste – besonders im Dorf.' },
+  bio:        { name: 'Bio-Großhandel',        icon: '🌱', price: 1.35, q: 6,  shelf: 1.0,  demand: 0.04, desc: 'Bio-zertifiziert: beste Qualität und ein Plus bei Gästen – besonders in der Stadt.' }
+};
+
+/* ---------- Einrichtungsstile ---------- */
+GD.decor = {
+  rustikal:   { name: 'Rustikal',            icon: '🪵', desc: 'Holz, Stein, Kerzenlicht', fits: ['deutsch', 'italienisch', 'griechisch', 'tuerkisch'] },
+  modern:     { name: 'Modern & klar',       icon: '⬜', desc: 'Helle Flächen, klare Linien', fits: ['japanisch', 'kalt', 'fastfood', 'franzoesisch'] },
+  mediterran: { name: 'Mediterran',          icon: '🫒', desc: 'Terrakotta, Olivenholz, Blau', fits: ['italienisch', 'griechisch', 'tuerkisch', 'franzoesisch'] },
+  industrial: { name: 'Industrial-Loft',     icon: '🏭', desc: 'Backstein, Stahl, Glühbirnen', fits: ['amerikanisch', 'fastfood', 'mexikanisch', 'kalt'] },
+  asiatisch:  { name: 'Asiatisch',           icon: '🏮', desc: 'Lampions, Bambus, Papierwände', fits: ['chinesisch', 'japanisch', 'indisch'] },
+  elegant:    { name: 'Elegant',             icon: '🕯️', desc: 'Weiße Tischdecken, Samt, Kristall', fits: ['franzoesisch', 'italienisch', 'japanisch'], fine: true },
+  bunt:       { name: 'Bunt & Streetfood',   icon: '🎨', desc: 'Neon, Graffiti, Lichterketten', fits: ['mexikanisch', 'indisch', 'tuerkisch', 'amerikanisch', 'fastfood'] }
+};
+
+/* ---------- Ziele & Meilensteine ---------- */
+GD.goals = [
+  { id: 'g10',     icon: '👋', name: 'Die ersten Gäste',      desc: '10 Gäste bewirtet',                       check: S => S.stats.guests >= 10 },
+  { id: 'g100',    icon: '🍽️', name: 'Gut besucht',           desc: '100 Gäste bewirtet',                      check: S => S.stats.guests >= 100 },
+  { id: 'g1000',   icon: '🎉', name: 'Tausend Gäste',          desc: '1.000 Gäste bewirtet',                    check: S => S.stats.guests >= 1000 },
+  { id: 'g10000',  icon: '🏟️', name: 'Institution',            desc: '10.000 Gäste bewirtet',                   check: S => S.stats.guests >= 10000 },
+  { id: 'rep4',    icon: '⭐', name: 'Beliebt',                desc: 'Ruf ab 4,0 bei mindestens 50 Bewertungen', check: S => S.rep.value >= 4 && S.rep.count >= 50 },
+  { id: 'rep45',   icon: '🌟', name: 'Geheimtipp',             desc: 'Ruf ab 4,5 bei mindestens 200 Bewertungen', check: S => S.rep.value >= 4.5 && S.rep.count >= 200 },
+  { id: 'day1k',   icon: '💶', name: 'Starker Tag',            desc: 'Ein Tag mit über 1.000 € Gewinn',         check: S => S.history.some(h => h.rev - h.costs > 1000) },
+  { id: 'm30',     icon: '📈', name: 'Schwarze Zahlen',        desc: '30 Tage am Stück zusammen im Plus',       check: S => S.history.length >= 30 && S.history.slice(-30).reduce((a, h) => a + h.rev - h.costs, 0) > 0 },
+  { id: 'cash100', icon: '🏦', name: 'Polster',                desc: 'Kontostand über 100.000 €',               check: S => S.money >= 100000 },
+  { id: 'team8',   icon: '👥', name: 'Echtes Team',            desc: '8 Mitarbeiter gleichzeitig',              check: S => S.staff.length >= 8 },
+  { id: 'chef',    icon: '🧑‍🍳', name: 'Küchenchef an Bord',     desc: 'Eine Küchenchefin / einen Küchenchef einstellen', check: S => S.staff.some(s => s.role === 'chef') },
+  { id: 'menu12',  icon: '📜', name: 'Große Karte',            desc: '12 Gerichte gleichzeitig auf der Karte',  check: S => S.recipes.filter(r => r.on).length >= 12 },
+  { id: 'vegan',   icon: '🌱', name: 'Für alle etwas',         desc: 'Ein veganes und ein vegetarisches Hauptgericht auf der Karte', check: S => Engine.info.dietCoverage().vegan && Engine.info.dietCoverage().veg },
+  { id: 'full',    icon: '🔥', name: 'Volles Haus',            desc: 'An einem Tag eine Stunde lang (fast) ausgebucht', check: S => (S.today.fullMin || 0) >= 60 },
+  { id: 'social1k', icon: '📱', name: 'Influencer',            desc: '1.000 Follower auf Social Media',         check: S => S.social && S.social.followers >= 1000 },
+  { id: 'fair',    icon: '🎪', name: 'Auf dem Fest',           desc: 'Den ersten Stand auf einem Fest betrieben', check: S => (S.fairLog || []).length > 0 },
+  { id: 'build10', icon: '🛠️', name: 'Ausgebaut',              desc: '10 Ausbaustufen gekauft',                 check: S => Object.values(S.upgrades).reduce((a, b) => a + b, 0) >= 10 },
+  { id: 'debtfree', icon: '🕊️', name: 'Schuldenfrei',          desc: 'Einen Kredit vollständig zurückgezahlt',  check: S => !!S.flags.repaid },
+  { id: 'year1',   icon: '🎂', name: 'Ein Jahr',               desc: '365 Spieltage durchgehalten',             check: S => S.time - S.startTime >= 365 * 86400000 }
+];
 GD.minWage = 13.90;          // gesetzlicher Mindestlohn 2026
 GD.employerShare = 0.21;     // Arbeitgeberanteil Sozialversicherung
 
@@ -454,7 +557,7 @@ GD.vatFood = 0.07;
 GD.vatDrinks = 0.19;
 
 /* ---------- Tagesverlauf der Nachfrage (0–23 Uhr) ---------- */
-GD.hourCurve = [0,0,0,0,0,0,0.01,0.04,0.08,0.12,0.22,0.62,1.0,0.82,0.36,0.22,0.26,0.5,0.86,1.0,0.76,0.42,0.2,0.08];
+GD.hourCurve = [0.04,0.01,0,0,0,0,0.01,0.04,0.08,0.12,0.22,0.62,1.0,0.82,0.36,0.22,0.26,0.5,0.86,1.0,0.76,0.42,0.2,0.08];
 
 /* ---------- Feiertage (feste Daten, MM-TT) ---------- */
 GD.holidays = {
@@ -462,10 +565,47 @@ GD.holidays = {
   '02-14': { name: 'Valentinstag', mul: 1.35, eveningOnly: true },
   '05-01': { name: 'Tag der Arbeit', mul: 1.25 },
   '10-03': { name: 'Tag der Deutschen Einheit', mul: 1.2 },
+  '10-31': { name: 'Halloween', mul: 1.05, eveningOnly: true },
+  '11-01': { name: 'Allerheiligen', mul: 1.05 },
+  '11-11': { name: 'Martinstag (Gänsezeit)', mul: 1.1 },
   '12-24': { name: 'Heiligabend', mul: 0.55 },
   '12-25': { name: '1. Weihnachtstag', mul: 1.45 },
   '12-26': { name: '2. Weihnachtstag', mul: 1.4 },
   '12-31': { name: 'Silvester', mul: 1.3, eveningOnly: true }
+};
+
+/* ---------- Bewegliche Feiertage & besondere Tage ----------
+   Ostern nach der Gaußschen Osterformel; Muttertag = 2. Sonntag im Mai. */
+GD.easter = y => {
+  const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25),
+        g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4,
+        l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451), mon = Math.floor((h + l - 7 * m + 114) / 31),
+        day = ((h + l - 7 * m + 114) % 31) + 1;
+  return new Date(y, mon - 1, day);
+};
+GD.movableHolidays = [
+  { off: -2, name: 'Karfreitag', mul: 0.9 },
+  { off: 0, name: 'Ostersonntag', mul: 1.35 },
+  { off: 1, name: 'Ostermontag', mul: 1.3 },
+  { off: 39, name: 'Christi Himmelfahrt (Vatertag)', mul: 1.3 },
+  { off: 49, name: 'Pfingstsonntag', mul: 1.2 },
+  { off: 50, name: 'Pfingstmontag', mul: 1.25 },
+  { off: 60, name: 'Fronleichnam', mul: 1.1 }
+];
+GD._holCache = {};
+GD.holidayOn = d => {
+  const y = d.getFullYear(), key = (d.getMonth() + 1) * 100 + d.getDate();
+  if (!GD._holCache[y]) {
+    const m = {}, e = GD.easter(y);
+    for (const h of GD.movableHolidays) { const x = new Date(y, e.getMonth(), e.getDate() + h.off); m[(x.getMonth() + 1) * 100 + x.getDate()] = h; }
+    const may1 = new Date(y, 4, 1), firstSun = 1 + (7 - may1.getDay()) % 7;
+    m[500 + firstSun + 7] = { name: 'Muttertag', mul: 1.7 };
+    const adv4 = 24 - new Date(y, 11, 24).getDay();
+    for (let w = 0; w < 4; w++) { const x = new Date(y, 11, adv4 - 7 * (3 - w)); m[(x.getMonth() + 1) * 100 + x.getDate()] = { name: `${w + 1}. Advent`, mul: 1.12 }; }
+    for (const k in GD.holidays) { const [mm, dd] = k.split('-').map(Number); m[mm * 100 + dd] = GD.holidays[k]; }
+    GD._holCache[y] = m;
+  }
+  return GD._holCache[y][key] || null;
 };
 
 /* ---------- Wetter-Klimatabelle (Monatsmittel °C, Regenwahrscheinlichkeit) ---------- */

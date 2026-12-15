@@ -70,6 +70,11 @@ const Events = (() => {
         A.log('bad', '📸 Der Blogbeitrag fällt eher kritisch aus.');
       }
     },
+    vacreq(S, d, c, A) {
+      const s = S.staff.find(x => x.id === d.sid); if (!s) return;
+      if (c === 'ja') { s.vacFrom = d.from; s.vacUntil = d.from + 7 * DAY; s.vac = Math.max(0, (s.vac || 0) - 6); s.vacBack = false; s.mot = Math.min(100, s.mot + 4); A.log('good', `🏖️ Urlaub für ${s.name} genehmigt (${fmtDate(d.from)} – ${fmtDate(d.from + 6 * DAY)}).`); }
+      else { s.mot = Math.max(0, s.mot - 12); A.log('bad', `${s.name} ist enttäuscht – der Urlaubsantrag wurde abgelehnt.`); }
+    },
     noise(S, d, c, A) {
       if (c === 'zahlen') { A.money(-d.cost, 'other', 'Schallschutzmaßnahmen nach Nachbarbeschwerde'); A.log('info', 'Schallschutz installiert – Ruhe mit den Nachbarn.'); }
       else { S.flags.noiseLimit = S.time + 30 * DAY; A.log('info', 'Auflage akzeptiert: 30 Tage Schluss spätestens um 22:00 Uhr.'); }
@@ -107,7 +112,7 @@ const Events = (() => {
     // Sonderposten
     if (Math.random() < pos(S, 0.02)) {
       const upg = Engine.info.usagePerGuest();
-      const keys = Object.keys(upg).filter(k => k !== 'getraenke');
+      const keys = Object.keys(upg).filter(k => GD.products[k] && GD.products[k].cat !== 'drinks');
       const k = keys.length ? U.pick(keys) : 'kartoffeln';
       const est = Engine.info.estGuestsPerDay();
       const days = GD.products[k].cool ? Math.min(4, Engine.info.shelfDays(k) * 0.8) : 10;
@@ -187,6 +192,14 @@ const Events = (() => {
         `${s.name} (${GD.roles[s.role].name}, Können ${Math.round(s.skill)}) möchte ${U.eur(plus)} mehr pro Stunde (aktuell ${U.eur(s.wage)}). Bei Ablehnung sinkt die Motivation deutlich – im schlimmsten Fall kündigt ${s.name.split(' ')[0]}.`,
         [{ k: 'ja', label: `Erhöhen auf ${U.eur(s.wage + plus)}` }, { k: 'praemie', label: 'Einmalprämie 250 €' }, { k: 'nein', label: 'Ablehnen' }], 'praemie', { sid: s.id, plus });
     }
+    // Urlaubsantrag
+    const vc = S.staff.filter(s => (s.vac || 0) >= 6 && !A.isAway(s, t) && !(s.vacFrom > t) && (s.days || 0) > 30);
+    if (vc.length && Math.random() < 0.012 * vc.length) {
+      const s = U.pick(vc), from = atHour(t, 0, U.rint(4, 10));
+      ask(S, 'vacreq', 'Urlaubsantrag',
+        `${s.name} (${GD.roles[s.role].name}) möchte vom ${fmtDate(from)} an eine Woche Urlaub nehmen (noch ${Math.round(s.vac)} Urlaubstage). In der Zeit fehlt ${s.name.split(' ')[0]} im Team.`,
+        [{ k: 'ja', label: 'Genehmigen' }, { k: 'nein', label: 'Ablehnen' }], 'ja', { sid: s.id, from });
+    }
     // Food-Bloggerin
     if (Math.random() < 0.012) {
       const cost = U.rint(60, 140);
@@ -237,7 +250,8 @@ const Events = (() => {
         continue;
       }
       let left = g.size;
-      while (left > 0) { const n = Math.min(6, left); A.spawnGroup(n, { bus: true }); left -= n; }
+      const seg = g.label === 'Firmenfeier' ? 'business' : g.label === 'Familienfeier' ? 'familie' : 'touristen';
+      while (left > 0) { const n = Math.min(6, left); A.spawnGroup(n, { bus: true, seg }); left -= n; }
       A.log('info', `🚌 Die ${g.label} mit ${g.size} Personen ist eingetroffen.`);
     }
     if (!A.isOpen(t)) return;

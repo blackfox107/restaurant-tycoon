@@ -41,21 +41,43 @@ Der Code ist wie ein Passwort – wer ihn hat, kann den Spielstand laden und än
 
 - **Das Spiel läuft ausschließlich in Echtzeit.** Die Spieluhr startet mit der aktuellen Uhrzeit – es gibt kein Vorspulen und keine Pause.
 - **Offline-Fortschritt:** Ist das Spiel geschlossen, läuft das Restaurant in Echtzeit weiter (max. 7 Tage). Beim nächsten Start siehst du eine Zusammenfassung. Abschaltbar im Menü ☰.
-- Entscheidungen (z. B. Kühlung defekt, Reisegruppe, Gehaltsforderung) erscheinen als Fenster, die Zeit läuft weiter. Wer nicht innerhalb von 3 Stunden antwortet, bekommt automatisch die vorsichtige Option.
+- Entscheidungen (z. B. Kühlung defekt, Reisegruppe, Gehaltsforderung) erscheinen als Fenster, die Zeit läuft weiter. Mit „Später entscheiden“ landen sie in der **🔔 Glocke** oben. Wer nicht innerhalb von 3 Stunden antwortet, bekommt automatisch die vorgeschlagene Option.
+- Jeden Morgen zeigt der Status einen **Tagesbericht** mit Gästen, Umsatz, Ergebnis und konkreten Tipps (anklickbar).
 - Beim ersten Restaurant führt ein **Tutorial** mit schwebender Infokarte durch alle Bereiche (jederzeit neu startbar über ☰).
 
 ## Dashboard
 
 | Bereich | Inhalt |
 |---|---|
-| **Status** | Offen/geschlossen, Sitzplan mit allen Gästen live, Küchen-Auslastung, Team im Dienst, Hygiene, Wetter & Vorhersage, Nachfragefaktoren, Live-Ticker, Bewertungen |
+| **Status** | Tagesbericht mit Ratgeber, Offen/geschlossen, **Tischplan** mit allen Gruppen live, Küchen-Auslastung, Team im Dienst, Hygiene, Wetter & Vorhersage, Nachfragefaktoren, Live-Ticker, Bewertungen |
 | **Öffnungszeiten** | Frei wählbar pro Wochentag, optional mit Mittagspause; Ruhetage; „Heute schließen“ |
 | **Mitarbeiter** | Team mit Können, Motivation, Lohn und Vertrag (Vollzeit/Teilzeit/Minijob); Bewerbungen; Prämien, Schulungen, Kündigungen; Überstunden |
-| **Speisekarte** | Eigene Rezepte im **Rezept-Baukasten**: Hauptbestandteil + Beilage + eine von **20 Saucen** (+ bis zu 3 Extras), Kategorie Vorspeise/Hauptgericht/Dessert. Live-Berechnung von Wareneinsatz, Gästeerwartung, Zubereitungszeit und **Stimmigkeit**. **Produktkatalog** mit Reitern Gemüse, Obst, Fleisch & Fisch, Milchprodukte, Specials (Trüffel, Kaviar, Wagyu, Hummer …) und Getreide & Beilagen. Bis zu 16 Gerichte gleichzeitig auf der Karte, Startrezepte je Küchenrichtung |
+| **Speisekarte** | Eigene Rezepte im **Rezept-Baukasten**: Hauptbestandteil + Beilage + eine von **20 Saucen** (+ bis zu 3 Extras), Kategorie Vorspeise/Hauptgericht/Dessert. Live-Berechnung von Wareneinsatz, Gästeerwartung, Zubereitungszeit und **Stimmigkeit**. **Produktkatalog** mit Reitern Gemüse, Obst, Fleisch & Fisch, Milchprodukte, Specials (Trüffel, Kaviar, Wagyu, Hummer …) und Getreide & Beilagen. Bis zu 16 Gerichte gleichzeitig auf der Karte, Startrezepte je Küchenrichtung. Preis per Knopf auf Gästeerwartung setzen, Speisekarte als gedruckte Karte ansehen |
 | **Finanzen** | Kontostand, Umsatzsteuer-Rücklage, Diagramm, Kostenstruktur, Tagesabschlüsse, Fixkosten, Kassenbuch; **Kredit per Schieberegler (1.000–500.000 €)** mit Laufzeitwahl – die Bank prüft Ertragskraft, Eigenkapital, Sicherheiten, Ruf und Schulden und legt Limit und Zins fest |
-| **Lagerbestand** | Jedes Produkt einzeln in kg/l/Stück mit eigener Haltbarkeit (FIFO), Kühl-/Trockenlager in kg, Bestellung (Lieferung 7 Uhr, sonntags keine), Express, automatische Nachbestellung mit Zielmengen für die aktuelle Karte |
+| **Lagerbestand** | Jedes Produkt einzeln in kg/l/Stück mit eigener Haltbarkeit (FIFO), Kühl-/Trockenlager in kg, Bestellung (Lieferung 7 Uhr, sonntags keine), Express, automatische Nachbestellung mit Zielmengen für die aktuelle Karte, „auffüllen“-Knopf pro Produkt |
 | **Werben** | **Social-Media-Account** (Beiträge pro Woche, Werbebudget pro Woche, optional Agentur; Follower, Engagement, Reichweite, Verlauf), **Zeitungsanzeigen** (Kleinanzeige bis ganze Seite, Stellenanzeige), **Stände auf Festen** (Stadtfest, Kirmes, Hafenfest, Weihnachtsmarkt … in vier Größen) und die daraus folgende **Arbeitgeberattraktivität** |
-| **Verbesserungen** | Tische, Terrasse, Ambiente, Klimaanlage, Küche, Kühlhaus, Spülstraße, Kassensystem, Website; Reinigungsfirma & Wartungsvertrag |
+| **Verbesserungen** | **Tischplan** (viele Zweiertische / ausgewogen / große Tische), Tische, Terrasse, Ambiente, Klimaanlage, Küche, Kühlhaus, Spülstraße, Kassensystem, Website; Reinigungsfirma & Wartungsvertrag |
+
+## Restaurant gestalten
+
+☰ → **🎨 Restaurant gestalten** (oder aufs Logo tippen): Name ändern, Logo-Emoji und Akzentfarbe wählen.
+
+Auf dem Handy liegt die Navigation unten (mit Beschriftung), oben läuft eine kleine Statusleiste mit Uhrzeit, Offen/Zu, Kontostand, Ruf und Gästen mit.
+
+## Neu in Version 3
+
+| Bereich | Was dazugekommen ist |
+|---|---|
+| **Speisekarte** | Getränkekarte mit 5 Sorten (Softdrinks, Kaffee & Tee, Bier, Wein, Cocktails) – jede mit eigenem Preis, Einkauf und eigener Marge. Mittagstisch (Mo–Fr, günstiges Tagesgericht) und Happy Hour. Gerichte zeigen 🥕 vegetarisch / 🌱 vegan |
+| **Gäste** | Sechs Gästetypen: Paare, Familien, Geschäftsleute, Touristen, Studierende, Senioren – mit eigenem Budget, eigener Geduld, eigenen Getränkevorlieben und Ernährungswünschen. Je nach Ort, Tageszeit und Wochentag kommen andere |
+| **Öffnungszeiten** | Reservierungen (Tisch wird freigehalten), No-Shows, optional mit No-Show-Gebühr. Öffnung über Mitternacht bis 6 Uhr möglich |
+| **Mitarbeiter** | Neue Rollen: Küchenchef/in (Qualität & Tempo) und Barkraft (Cocktails, mehr Getränke). 24 Urlaubstage pro Jahr, Urlaubsanträge, Probezeit (2 statt 4 Wochen Kündigungsfrist) |
+| **Lager** | Lieferant wählbar: Großmarkt, Discount, regionale Erzeuger, Bio. Zielmengen passen sich automatisch an den Verbrauch an |
+| **Werben** | Lieferdienst über eine Plattform (30 % Provision); bei voller Küche nimmt die Plattform automatisch keine Bestellungen an |
+| **Finanzen** | Laufendes Geschäftsjahr mit Steuerschätzung, Jahresabschluss mit Einkommen- und Gewerbesteuer im Januar |
+| **Verbesserungen** | Einrichtungsstil (rustikal, modern, mediterran, industrial, asiatisch, elegant, bunt) – passt er zur Küche, gibt es einen Ambiente- und Preisbonus |
+| **Status** | Gästetypen des Tages, 19 Ziele & Meilensteine |
+| **Gestalten** | Hell- und Dunkel-Modus |
 
 ## Was realistisch simuliert wird
 
@@ -64,6 +86,8 @@ Der Code ist wie ein Passwort – wer ihn hat, kann den Spielstand laden und än
 - Neben Ware, Personal und Miete fallen Kartengebühren, Verbrauchsmaterial, Instandhaltung und Kassensystem an.
 
 - Gäste kommen gruppenweise nach Tageszeit (Mittags- und Abendspitze), Wochentag, Saison, Wetter, Feiertagen, Ruf, Preisen und Marketing.
+- Feiertage inkl. beweglicher Tage: Ostern, Muttertag (stärkster Restauranttag), Vatertag, Pfingsten, Fronleichnam, Adventssonntage, Martinstag, Weihnachten, Silvester u. a.
+- Jede Gruppe braucht einen passenden **Tisch** (oder zwei zusammengestellte). Ein Paar am Sechsertisch blockiert Plätze – die Tischaufteilung beeinflusst, wie viele Gäste du unterbringst.
 - Jede Gruppe durchläuft: warten an der Tür → Platz → Bestellung → Küche → Essen → Bezahlen → Bewertung. Zu lange Wartezeiten = Gäste gehen.
 - Schichtplan-Logik: Eine Vollzeitkraft (40 Std.) deckt nur einen Teil der Öffnungszeit ab. Kranke werden weiterbezahlt (Entgeltfortzahlung).
 - Deutsche Rahmenbedingungen 2026: Mindestlohn 13,90 € (ab 2027: 14,60 €), 7 % MwSt. auf Speisen / 19 % auf Getränke (USt-Vorauszahlung am 10.), ca. 21 % Arbeitgeberanteil, Miete und Fixkosten am Monatsersten.

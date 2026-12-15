@@ -53,10 +53,22 @@ const UI = (() => {
     return `<div class="bar ${auto}"><span style="width:${p.toFixed(1)}%"></span></div>`;
   }
   function stars(v) {
-    const full = Math.round(v * 2) / 2;
-    let s = '';
-    for (let i = 1; i <= 5; i++) s += full >= i ? '★' : full >= i - 0.5 ? '⯪' : '☆';
-    return `<span class="stars">${s}</span>`;
+    const p = U.clamp(Math.round(v * 2) / 2, 0, 5) / 5 * 100;
+    return `<span class="stars" role="img" aria-label="${num(v, 1)} von 5 Sternen"><span class="st-bg">★★★★★</span><span class="st-fg" style="width:${p}%">★★★★★</span></span>`;
+  }
+  const parseDay = k => { const [y, m, d] = String(k).split('-').map(Number); return new Date(y, m - 1, d, 12); };
+  const LOGOS = ['🍝', '🍕', '🥨', '🍔', '🍣', '🥡', '🍛', '🌮', '🥙', '🫒', '🥐', '🥪', '☕', '🍟', '🥂', '🍷', '🍺', '🦞', '🐟', '🥩', '🌿', '🔥', '⭐', '🏠'];
+  const ACCENTS = { safran: ['Safran', '#f2a93b'], tomate: ['Tomate', '#ef6a4f'], basilikum: ['Basilikum', '#6dbb78'], meer: ['Meer', '#5fa8d8'], pflaume: ['Pflaume', '#b98ae0'], rose: ['Rosé', '#ec8fb0'], senf: ['Senf', '#d9c34a'] };
+  const pendingCount = () => (Engine.S && Engine.S.pending) ? Engine.S.pending.length : 0;
+  let appliedAccent = null;
+  function applyStyle() {
+    const S = Engine.S, a = (S && S.style && ACCENTS[S.style.accent]) ? ACCENTS[S.style.accent][1] : ACCENTS.safran[1];
+    const light = !!(S && S.style && S.style.light);
+    document.documentElement.classList.toggle('light', light);
+    if (a + light === appliedAccent) return;
+    appliedAccent = a + light;
+    document.documentElement.style.setProperty('--saffron', a);
+    const m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute('content', light ? '#f4efe4' : '#14120e');
   }
   function dateTime(t, withSec) {
     const d = new Date(t);
@@ -135,9 +147,9 @@ const UI = (() => {
   function renderHeader() {
     const S = Engine.S, th = GD.themes[S.theme], l = GD.locations[S.location];
     const w = S.weather;
-    const open = I.isOpen(S.time);
+    const open = I.isOpen(S.time), pc = pendingCount();
     return `<header class="top ${tutHl() === 'top' ? 'tut-hl' : ''}">
-      <div class="title"><span class="logo">${th.icon}</span><div><b>${esc(S.name)}</b>
+      <div class="title"><button class="logo" data-act="style-open" title="Restaurant gestalten">${(S.style && S.style.logo) || th.icon}</button><div><b>${esc(S.name)}</b>
         <small>${I.typ().name} · ${th.name} · ${l.icon} ${l.name} · ${GD.difficulties[S.difficulty].name}</small></div></div>
       <div class="clock"><div class="time">${dateTime(S.time + (S.acc || 0), true)}</div>
         <small>${w ? I.WEATHER_NAMES[w.cond] + ' · ' + w.temp + ' °C' : ''} · <span class="pill ${open ? 'green' : 'red'}">${open ? 'Geöffnet' : 'Geschlossen'}</span></small></div>
@@ -146,8 +158,10 @@ const UI = (() => {
         <div><small>Ruf (${S.rep.count})</small><b>${stars(S.rep.value)} ${num(S.rep.value, 1)}</b></div>
       </div>
       <div class="speed"><span class="rt" title="Das Spiel läuft immer in Echtzeit"><i></i>Echtzeit</span>
-        <button data-act="menu" title="Menü">☰</button></div>
+        <button data-act="inbox" class="bell ${pc ? 'has' : ''}" title="Entscheidungen" aria-label="${pc} offene Entscheidungen">🔔${pc ? `<em>${pc}</em>` : ''}</button>
+        <button data-act="menu" title="Menü" aria-label="Menü">☰</button></div>
       ${st.menuOpen ? `<div class="dropdown">
+        <button data-act="style-open">🎨 Restaurant gestalten</button>
         <button data-act="sync-open">☁️ Geräte-Sync${Cloud.on ? ' · aktiv' : ''}</button>
         <button data-act="export">💾 Spielstand sichern (kopieren)</button>
         <button data-act="import-open">📂 Spielstand laden</button>
@@ -155,20 +169,28 @@ const UI = (() => {
         <label class="chk"><input type="checkbox" data-act="offline-toggle" ${S.offlineOn !== false ? 'checked' : ''}> Offline-Fortschritt (Zeit läuft weiter, wenn das Spiel geschlossen ist)</label>
         <button data-act="newgame" class="danger">🗑️ Neues Spiel starten</button>
       </div>` : ''}
-    </header>`;
+    </header>
+    <div class="ministat" aria-hidden="true"><span class="mono">${hm(S.time)}</span><span class="pill ${open ? 'green' : 'red'}">${open ? 'offen' : 'zu'}</span>
+      <b class="mono ${S.money < 0 ? 'neg' : ''}">${eur(S.money, 0)}</b><span class="stars-mini">★ ${num(S.rep.value, 1)}</span>
+      <span class="ms-g">👥 ${S.groups.filter(g => g.state !== 'wait').reduce((a, g) => a + g.size, 0)}</span>
+      ${pc ? `<button data-act="inbox" class="bell has">🔔<em>${pc}</em></button>` : ''}</div>`;
   }
 
   /* ================= Navigation ================= */
   function warnings() {
     const S = Engine.S, c = I.ctx(), W = [];
     const has = r => S.staff.some(s => s.role === r);
-    if (!has('koch')) W.push(['bad', 'Keine Köchin/kein Koch eingestellt – es kann nichts gekocht werden.', 'staff']);
+    if (S.pending.length) W.push(['warn', `🔔 ${S.pending.length} offene Entscheidung${S.pending.length > 1 ? 'en' : ''} – hier antworten, bevor automatisch entschieden wird.`, 'inbox']);
+    if (!has('koch') && !has('chef')) W.push(['bad', 'Keine Köchin/kein Koch eingestellt – es kann nichts gekocht werden.', 'staff']);
     if (!has('kellner')) W.push(['bad', 'Keine Servicekraft – Gäste werden kaum bedient.', 'staff']);
-    if (has('koch') && S.staff.filter(s => s.role === 'koch').every(s => I.isSick(s, S.time))) W.push(['bad', 'Alle Köche sind krank!', 'staff']);
+    const cooksAll = S.staff.filter(s => s.role === 'koch' || s.role === 'chef');
+    if (cooksAll.length && cooksAll.every(s => I.isAway(s, S.time))) W.push(['bad', 'Alle Köche sind krank oder im Urlaub!', 'staff']);
     if (!S.recipes.some(r => r.on && r.cat === 'H')) W.push(['bad', 'Kein Hauptgericht auf der Karte.', 'menu']);
     const out = I.activeRecipes().filter(r => !I.canCook(r));
     if (out.length) W.push(['warn', `Ausverkauft: ${out.map(r => esc(r.name)).join(', ')}`, 'stock']);
-    if (I.stockQty('getraenke') < 20) W.push(['warn', 'Getränke fast leer!', 'stock']);
+    const lowD = Object.keys(GD.drinkCats).filter(k => S.drinks[k].on && I.stockQty('getr_' + k) < 15);
+    if (lowD.length) W.push(['warn', `Fast leer: ${lowD.map(k => GD.drinkCats[k].name).join(', ')}`, 'stock']);
+    if (S.drinks.cocktail && S.drinks.cocktail.on && !has('bar')) W.push(['warn', 'Cocktails stehen auf der Karte, aber es gibt keine Barkraft – sie werden nicht verkauft.', 'staff']);
     if (S.money < 0) W.push(['bad', `Konto im Minus – Dispozinsen 12,5 % p. a. Kreditrahmen: −15.000 €.`, 'finance']);
     if (S.clean < 50) W.push(['warn', `Sauberkeit nur ${Math.round(S.clean)} % – Gefahr bei Lebensmittelkontrollen.`, 'status']);
     if (I.weeklyHours() > 0 && has('koch')) {
@@ -180,10 +202,11 @@ const UI = (() => {
   function renderNav() {
     const S = Engine.S, W = warnings();
     const cnt = t => W.filter(w => w[2] === t).length;
-    const tabs = [['status', '📊', 'Status'], ['hours', '🕒', 'Öffnungszeiten'], ['staff', '👥', 'Mitarbeiter'], ['menu', '📜', 'Speisekarte'],
-                  ['finance', '💶', 'Finanzen'], ['stock', '📦', 'Lagerbestand'], ['ads', '📣', 'Werben'], ['upgrades', '🛠️', 'Verbesserungen']];
-    return `<nav class="side">${tabs.map(([k, ic, n]) => `<button class="${st.tab === k ? 'on' : ''} ${tutHl() === 'tab-' + k ? 'tut-hl' : ''}" data-act="tab" data-k="${k}">
-      <span>${ic}</span><span class="tl">${n}</span>${cnt(k) ? `<em>${cnt(k)}</em>` : ''}</button>`).join('')}
+    // (Entscheidungen zählen über die Glocke, nicht im Reiter)
+    const tabs = [['status', '📊', 'Status', 'Status'], ['hours', '🕒', 'Öffnungszeiten', 'Zeiten'], ['staff', '👥', 'Mitarbeiter', 'Team'], ['menu', '📜', 'Speisekarte', 'Karte'],
+                  ['finance', '💶', 'Finanzen', 'Geld'], ['stock', '📦', 'Lagerbestand', 'Lager'], ['ads', '📣', 'Werben', 'Werben'], ['upgrades', '🛠️', 'Verbesserungen', 'Ausbau']];
+    return `<nav class="side" aria-label="Bereiche">${tabs.map(([k, ic, n, sn]) => `<button class="${st.tab === k ? 'on' : ''} ${tutHl() === 'tab-' + k ? 'tut-hl' : ''}" data-act="tab" data-k="${k}" ${st.tab === k ? 'aria-current="page"' : ''}>
+      <span class="ic">${ic}</span><span class="tl">${n}</span><span class="sl">${sn}</span>${cnt(k) ? `<em>${cnt(k)}</em>` : ''}</button>`).join('')}
       <div class="navfoot muted">Spieltag ${Math.max(1, Math.floor((S.time - S.startTime) / U.DAY) + 1)}</div></nav>`;
   }
 
@@ -194,14 +217,27 @@ const UI = (() => {
     const total = I.seatsTotal(), used = I.seatsUsed();
     const waiting = S.groups.filter(g => g.state === 'wait');
     const W = warnings();
-    // Sitzplan
-    const seats = [];
-    for (const g of S.groups) if (g.state !== 'wait') for (let k = 0; k < g.seats; k++) seats.push({ s: g.state, occ: k < g.size });
-    const dots = [];
-    for (let k = 0; k < total; k++) {
-      const x = seats[k];
-      dots.push(`<i class="seat ${x ? 'st-' + x.s + (x.occ ? '' : ' empty-chair') : ''} ${k >= total - (I.terraceActive() ? 24 : 0) ? 'terr' : ''}"></i>`);
+    // Tischplan: jede Gruppe sitzt an einem (oder zwei zusammengestellten) Tisch(en)
+    const byTable = {};
+    for (const g of S.groups) if (g.state !== 'wait' && g.tables) {
+      let left = g.size;
+      for (const id of g.tables) { byTable[id] = { g, n: left }; left -= (I.tables().find(x => x.id === id) || { size: 0 }).size; }
     }
+    const terrOn = I.terraceActive();
+    const STL = { seated: 'wartet auf Bedienung', ordered: 'wartet aufs Essen', eating: 'isst', paying: 'zahlt' };
+    const held = {};
+    for (const r of S.res || []) if (r.state === 'held' && r.tables) for (const id of r.tables) held[id] = r;
+    const tableHtml = tb => {
+      const o = byTable[tb.id], closed = tb.terr && !terrOn, hr = !o && held[tb.id];
+      if (hr) return `<div class="table t${tb.size} held" title="Reserviert: ${esc(hr.name)}, ${hr.size} Pers. um ${U.fmtHM(U.mod(hr.t))}">${Array.from({ length: tb.size }, () => '<i></i>').join('')}</div>`;
+      const chairs = Array.from({ length: tb.size }, (_, k) => `<i class="${o && k < o.n ? 'on' : ''}"></i>`).join('');
+      const sgn = o && GD.segments[o.g.seg] ? GD.segments[o.g.seg] : null;
+      const tip = closed ? 'Terrasse geschlossen' : o ? `${sgn ? sgn.icon + ' ' + sgn.name + ', ' : ''}${o.g.size} Pers. · ${STL[o.g.state]}${o.g.res ? ' · reserviert' : ''}${o.g.critic ? ' · 🕵️' : ''}` : `${tb.size}er-Tisch frei`;
+      return `<div class="table t${tb.size} ${o ? 'st-' + o.g.state : ''} ${closed ? 'shut' : ''}" title="${tip}">${chairs}</div>`;
+    };
+    const inner = I.tables().filter(x => !x.terr), terrT = I.tables().filter(x => x.terr);
+    const tableMap = `<div class="floor">${inner.map(tableHtml).join('')}</div>${terrT.length ? `<div class="floor-l">⛱️ Terrasse${terrOn ? '' : ' (heute geschlossen)'}</div><div class="floor terr">${terrT.map(tableHtml).join('')}</div>` : ''}`;
+    const rp = S.report && !S.report.seen ? S.report : null;
     const kitchenLoad = c.cookSlots > 0 ? S.kq.length / Math.max(1, Math.round(c.cookSlots)) : (S.kq.length ? 9 : 0);
     const demand = I.demandPerHour(t);
     const effects = S.effects.filter(e => e.until > t && e.label);
@@ -209,6 +245,7 @@ const UI = (() => {
     const dateNow = new Date(t);
     const factors = [
       ['Saison & Wochentag', I.loc().seasons[dateNow.getMonth()] * I.loc().weekday[dateNow.getDay()]],
+      ...(I.holidayMul(t) !== 1 ? [[GD.holidayOn(dateNow).name, I.holidayMul(t)]] : []),
       ['Wetter', I.weatherMul()], ['Ruf', I.repMul()], ['Preise', I.priceDemandMul()],
       ['Werbung', I.marketingMul()], ['Neueröffnung', I.noveltyMul()], ['Ereignisse', I.effectMul('demand')]
     ];
@@ -216,31 +253,38 @@ const UI = (() => {
     const wait = T.waitN ? T.waitSum / T.waitN : null;
 
     return `
-    ${W.length ? `<div class="alerts">${W.map(w => `<div class="alert ${w[0]}" data-act="tab" data-k="${w[2]}">${w[0] === 'bad' ? '⛔' : '⚠️'} ${w[1]}</div>`).join('')}</div>` : ''}
+    ${W.length ? `<div class="alerts">${W.map(w => `<div class="alert ${w[0]}" data-act="${w[2] === 'inbox' ? 'inbox' : 'tab'}" data-k="${w[2]}" role="button" tabindex="0">${w[2] === 'inbox' ? '' : w[0] === 'bad' ? '⛔ ' : '⚠️ '}${w[1]}</div>`).join('')}</div>` : ''}
+    ${rp ? `<section class="card report"><div class="row between nomt"><h3>📋 Tagesbericht ${parseDay(rp.date).toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'numeric' })}</h3>
+        <button class="btn sm ghost" data-act="report-ok" aria-label="Bericht schließen">✕</button></div>
+      ${rp.closed ? '<p class="muted">Ruhetag – das Restaurant war geschlossen.</p>' : `<div class="rp-kpis"><span>👥 <b>${rp.guests}</b> Gäste</span><span>💶 <b>${eur(rp.rev, 0)}</b> Umsatz</span>
+        <span class="${rp.profit < 0 ? 'red-t' : 'green-t'}">${rp.profit < 0 ? '📉' : '📈'} <b>${eur(rp.profit, 0)}</b> Ergebnis</span>${rp.rating ? `<span>⭐ <b>${num(rp.rating, 1)}</b></span>` : ''}</div>`}
+      <ul class="advice">${rp.tips.map(x => `<li class="${x.sev}" ${x.tab ? `data-act="tab" data-k="${x.tab}" role="button" tabindex="0"` : ''}>${{ bad: '⛔', warn: '💡', info: 'ℹ️', good: '✅' }[x.sev]} ${esc(x.text)}${x.tab ? ' <span class="go">→</span>' : ''}</li>`).join('')}</ul></section>` : ''}
     <div class="kpis">
       ${kpi('Status', open ? '<span class="green-t">Geöffnet</span>' : '<span class="red-t">Geschlossen</span>',
             nc ? (open ? 'schließt ' : 'öffnet ') + relDay(nc) : 'keine Öffnungszeiten', '')}
       ${kpi('Gäste im Haus', `${S.groups.filter(g => g.state !== 'wait' && !g.takeaway).reduce((a, g) => a + g.size, 0)}${S.groups.some(g => g.takeaway) ? ` <small class="inl">+ ${S.groups.filter(g => g.takeaway).reduce((a, g) => a + g.size, 0)} to go</small>` : ''}`, `${used} / ${total} Plätze belegt` + (waiting.length ? ` · <b class="red-t">${waiting.reduce((a, g) => a + g.size, 0)} warten an der Tür</b>` : ''))}
       ${kpi('Küche', `${S.kq.length} Bon${S.kq.length === 1 ? '' : 's'}`, c.cooks > 0.05 ? `Auslastung ${pct(Math.min(9.99, kitchenLoad))}` : 'nicht besetzt', kitchenLoad > 1.6 ? 'hot' : '')}
-      ${kpi('Gäste bedient heute', num(T.guests), `${T.lost} abgewiesen · ${T.angry} verärgert gegangen`)}
+      ${kpi('Gäste bedient heute', num(T.guests), `${T.lost} abgewiesen · ${T.angry} verärgert gegangen${T.deliveries ? ` · 🛵 ${T.deliveries} Lieferungen` : ''}${T.noShow ? ` · ${T.noShow} No-Shows` : ''}`)}
       ${kpi('Umsatz heute (netto)', eur(T.revFood + T.revDrinks, 0), `Trinkgeld fürs Team: ${eur(T.tips, 0)}`)}
       ${kpi('Bewertung heute', rating ? `${num(rating, 1)} ★` : '–', wait ? `Ø Wartezeit ${num(wait, 0)} Min.` : 'noch keine Gäste')}
     </div>
     <div class="cols">
       <div class="col">
         ${card('Gastraum', `
-          <div class="seatmap">${dots.join('')}</div>
+          ${tableMap}
           <div class="legend"><span><i class="seat"></i>frei</span><span><i class="seat st-seated"></i>wartet auf Bedienung</span>
-          <span><i class="seat st-ordered"></i>wartet aufs Essen</span><span><i class="seat st-eating"></i>isst</span><span><i class="seat st-paying"></i>zahlt</span>
-          ${I.terraceActive() ? '<span><i class="seat terr"></i>Terrasse geöffnet</span>' : ''}</div>
+          <span><i class="seat st-ordered"></i>wartet aufs Essen</span><span><i class="seat st-eating"></i>isst</span><span><i class="seat st-paying"></i>zahlt</span><span><i class="seat held"></i>reserviert</span></div>
+          ${(() => { const up2 = (S.res || []).filter(r => (r.state === 'open' || r.state === 'held') && r.t > t - 15 * U.MIN).slice(0, 4); return up2.length ? `<p class="small mt8">📒 Nächste Reservierungen: ${up2.map(r => `<b>${U.fmtHM(U.mod(r.t))}</b> ${esc(r.name)} (${r.size})`).join(' · ')}</p>` : ''; })()}
           <p class="muted small">Erwartete Nachfrage gerade: <b>${num(I.acceptsGuests(t) ? demand : 0, 0)} Gäste/Std.</b>${!I.acceptsGuests(t) && open ? ' (Küchenschluss – keine neuen Gäste)' : ''}</p>`)}
         ${card('Team im Dienst', c.staffTime ? `
           <div class="team3">
             <div><span>👨‍🍳</span><b>${num(c.cooks, 1)}</b><small>Köche · Können ${num(c.cookSkill, 0)}</small></div>
             <div><span>🤵</span><b>${num(c.waiters, 1)}</b><small>Service · ${num(c.serviceCap, 0)} Gäste Kapazität</small></div>
             <div><span>🧽</span><b>${num(c.washers, 1)}</b><small>Spülen · ${num(c.washCap, 1)}/Min.</small></div>
+            ${c.chef > 0.01 ? `<div><span>🧑‍🍳</span><b>${num(c.chef, 1)}</b><small>Küchenchef · +${num(c.chefBonus, 0)} Qualität</small></div>` : ''}
+            ${c.bar > 0.01 ? `<div><span>🍸</span><b>${num(c.bar, 1)}</b><small>Bar · Cocktails ${c.bar >= 0.2 ? 'verfügbar' : 'kaum'}</small></div>` : ''}
           </div>
-          <p class="muted small">Werte = durchschnittlich gleichzeitig anwesende Kräfte laut Schichtplan.${S.staff.filter(s => I.isSick(s, t)).length ? ` Krank: ${S.staff.filter(s => I.isSick(s, t)).map(s => esc(s.name)).join(', ')}.` : ''}</p>`
+          <p class="muted small">Werte = durchschnittlich gleichzeitig anwesende Kräfte laut Schichtplan.${S.staff.filter(s => I.isSick(s, t)).length ? ` Krank: ${S.staff.filter(s => I.isSick(s, t)).map(s => esc(s.name)).join(', ')}.` : ''}${S.staff.filter(s => I.onVacation(s, t)).length ? ` Im Urlaub: ${S.staff.filter(s => I.onVacation(s, t)).map(s => esc(s.name)).join(', ')}.` : ''}</p>`
           : '<p class="muted">Gerade ist niemand im Dienst.</p>')}
         ${card('Hygiene & Geschirr', `
           <div class="kv"><span>Sauberkeit</span><b>${Math.round(S.clean)} %</b></div>${bar(S.clean)}
@@ -249,11 +293,16 @@ const UI = (() => {
       </div>
       <div class="col">
         ${card('Lage & Nachfrage', `
-          <div class="weather">${S.forecast.slice(0, 4).map((w, k) => `<div class="${k === 0 ? 'today' : ''}"><small>${k === 0 ? 'Heute' : U.dayShort[new Date(w.date).getDay()]}</small><span>${I.WEATHER_NAMES[w.cond].split(' ')[0]}</span><b>${w.temp}°</b></div>`).join('')}</div>
+          <div class="weather">${S.forecast.slice(0, 4).map((w, k) => { const hol = GD.holidayOn(parseDay(w.date)); return `<div class="${k === 0 ? 'today' : ''}" ${hol ? `title="${esc(hol.name)}"` : ''}><small>${k === 0 ? 'Heute' : U.dayShort[parseDay(w.date).getDay()]}${hol ? ' 📅' : ''}</small><span>${I.WEATHER_NAMES[w.cond].split(' ')[0]}</span><b>${w.temp}°</b></div>`; }).join('')}</div>
           <div class="factors">${factors.map(([n, v]) => `<span class="${v > 1.02 ? 'up' : v < 0.98 ? 'down' : ''}">${n} <b>${mul(v)}</b></span>`).join('')}</div>
           ${effects.length || camps.length ? `<ul class="effects">${effects.map(e => `<li>${e.label} – bis ${relDay(e.until)}</li>`).join('')}</ul>` : ''}`)}
         ${card('Live-Ticker', `<ul class="feed">${S.log.slice(0, 40).map(l => `<li class="${l.type}"><time>${relDay(l.t).replace('heute ', '')}</time>${esc(l.text)}</li>`).join('')}</ul>`, 'feedcard')}
-        ${card('Neueste Bewertungen', S.reviews.length ? `<ul class="reviews">${S.reviews.slice(0, 6).map(r => `<li>${stars(r.stars)} <span>„${esc(r.text)}“</span><time>${relDay(r.t)}</time></li>`).join('')}</ul>` : '<p class="muted">Noch keine Bewertungen.</p>')}
+        ${(() => { const sg = T.seg || {}, tot = Object.values(sg).reduce((a, b) => a + b, 0);
+          return card('Wer kommt heute?', tot ? `<div class="segbars">${Object.entries(GD.segments).map(([k, x]) => { const v = sg[k] || 0; return `<div title="${esc(x.name)}: ${v} Gäste"><span>${x.icon} ${x.name}</span>${bar(v, tot, 'mid')}<b>${pct(v / tot)}</b></div>`; }).join('')}</div>
+            <p class="muted small">Familien und Studierende achten aufs Geld, Geschäftsleute haben wenig Zeit, Senioren lieben Kaffee & Kuchen, Studierende essen oft vegetarisch.</p>` : '<p class="muted">Heute noch keine Gäste.</p>'); })()}
+        ${card(`🏆 Ziele <small class="inl">${Object.keys(S.goalsDone || {}).length} / ${GD.goals.length}</small>`, `<ul class="goals">${GD.goals.slice().sort((a, b) => !!(S.goalsDone || {})[a.id] - !!(S.goalsDone || {})[b.id]).slice(0, st.allGoals ? 99 : 5).map(g => { const d = (S.goalsDone || {})[g.id]; return `<li class="${d ? 'done' : ''}"><span>${g.icon}</span><div><b>${g.name}</b><small>${g.desc}${d ? ' · ✓ ' + relDay(d) : ''}</small></div></li>`; }).join('')}</ul>
+          <button class="btn sm ghost" data-act="goals-all">${st.allGoals ? 'Weniger anzeigen' : 'Alle Ziele anzeigen'}</button>`)}
+        ${card('Neueste Bewertungen', S.reviews.length ? `<ul class="reviews">${S.reviews.slice(0, 6).map(r => `<li>${stars(r.stars)} <span>${r.seg && GD.segments[r.seg] ? `<i title="${GD.segments[r.seg].name}">${GD.segments[r.seg].icon}</i> ` : ''}„${esc(r.text)}“</span><time>${relDay(r.t)}</time></li>`).join('')}</ul>` : '<p class="muted">Noch keine Bewertungen.</p>')}
       </div>
     </div>`;
   }
@@ -268,7 +317,7 @@ const UI = (() => {
         <td><b>${U.dayNames[d]}</b></td>
         <td><label class="switch"><input type="checkbox" data-act="hours" data-day="${d}" data-f="open" ${h.open ? 'checked' : ''}><span></span></label></td>
         <td><input type="time" step="900" value="${h.from}" data-act="hours" data-day="${d}" data-f="from" ${h.open ? '' : 'disabled'}></td>
-        <td><input type="time" step="900" value="${h.to}" data-act="hours" data-day="${d}" data-f="to" ${h.open ? '' : 'disabled'}></td>
+        <td><input type="time" step="900" value="${h.to === '24:00' ? '00:00' : h.to}" data-act="hours" data-day="${d}" data-f="to" ${h.open ? '' : 'disabled'}></td>
         <td><label class="chk"><input type="checkbox" data-act="hours" data-day="${d}" data-f="pause" ${h.pause ? 'checked' : ''} ${h.open ? '' : 'disabled'}> Pause</label></td>
         <td class="pz"><input type="time" step="900" value="${h.pFrom}" data-act="hours" data-day="${d}" data-f="pFrom" ${h.open && h.pause ? '' : 'disabled'}> – <input type="time" step="900" value="${h.pTo}" data-act="hours" data-day="${d}" data-f="pTo" ${h.open && h.pause ? '' : 'disabled'}></td>
         <td class="muted">${ws.length ? ws.map(w => U.fmtHM(w[0]) + '–' + U.fmtHM(w[1])).join(', ') : 'Ruhetag'}</td>
@@ -283,10 +332,13 @@ const UI = (() => {
       ${kpi('Vollzeitkräfte pro Posten', num(wh / 40, 2), 'um einen Posten durchgehend zu besetzen')}
     </div>
     ${card('Wochenplan', `<table class="tbl stack hours"><thead><tr><th>Tag</th><th>Offen</th><th>Von</th><th>Bis</th><th></th><th>Pause</th><th>Ergebnis</th></tr></thead><tbody>${rows}</tbody></table>
-      <p class="muted small">Neue Gäste werden bis 30 Minuten vor Schluss eingelassen (Küchenschluss). Wer schon sitzt, wird zu Ende bedient – das Personal bleibt so lange (und wird bezahlt).</p>`)}
+      <p class="muted small">„Bis 00:00“ bedeutet Schluss um Mitternacht. Ein früheres „Bis“ als „Von“ (z. B. 18:00–02:00) heißt: geöffnet über Mitternacht, bis höchstens 6 Uhr. Neue Gäste werden bis 30 Minuten vor Schluss eingelassen (Küchenschluss). Wer schon sitzt, wird zu Ende bedient – das Personal bleibt so lange (und wird bezahlt).</p>`)}
     ${card('Ausnahmen', `<div class="row gap"><button class="btn ${closedToday ? 'primary' : ''}" data-act="close-today">${closedToday ? '✅ Heute geschlossen – wieder öffnen' : '🚫 Heute ausnahmsweise schließen'}</button>
       <span class="muted small">Z. B. bei Personalmangel. Eingeplante Gruppen stehen dann vor verschlossener Tür!</span></div>
       ${(S.scheduled || []).length ? `<h4>Reservierungen</h4><ul class="effects">${S.scheduled.map(g => `<li>🚌 ${g.label}: ${g.size} Personen – ${relDay(g.t)}</li>`).join('')}</ul>` : ''}`)}
+    ${card('📒 Reservierungen', `<div class="seg">${Object.entries({ aus: 'Keine Reservierungen', telefon: 'Reservierung möglich', gebuehr: 'Mit No-Show-Gebühr (15 €/Pers.)' }).map(([k, n]) => `<button class="${(S.resPolicy || 'telefon') === k ? 'on' : ''}" data-act="res-policy" data-k="${k}">${n}</button>`).join('')}</div>
+      <p class="muted small">Etwa ${pct(I.resShare())} der Gäste reservieren${Engine.api.up('website') ? ' (mit Online-Reservierung über die Website)' : ' – mit „Website & Online-Reservierung“ (Verbesserungen) mehr'}. Ihr Tisch wird 10 Minuten vorher freigehalten. Rund ${pct(I.RES[S.resPolicy || 'telefon'].noshow)} erscheinen nicht – mit Gebühr kommen fast alle, es reservieren aber weniger.</p>
+      ${(() => { const L = (S.res || []).filter(r => r.t > S.time - 2 * U.HOUR).slice(0, 14); return L.length ? `<table class="tbl slim"><tbody>${L.map(r => `<tr class="${r.state === 'noshow' ? 'off' : ''}"><td>${relDay(r.t)}</td><td>${esc(r.name)}${r.web ? ' 🌐' : ''}</td><td>${GD.segments[r.seg].icon} ${r.size} Pers.</td><td>${{ open: 'erwartet', held: '<span class="pill warn">Tisch bereit</span>', done: '<span class="pill green">da</span>', noshow: '<span class="pill red">nicht erschienen</span>' }[r.state]}</td></tr>`).join('')}</tbody></table>` : '<p class="muted small">Für heute liegen keine Reservierungen vor.</p>'; })()}`)}
     ${card('Tipps', `<ul class="tips"><li>Die meisten Gäste kommen mittags (12–13:30 Uhr) und abends (18–20:30 Uhr).</li>
       <li>Ein Ruhetag senkt die Wochenarbeitszeit – du brauchst dann weniger Personal pro Posten.</li>
       <li>Eine Mittagspause (geteilter Dienst) spart Personalstunden in ruhigen Nachmittagsstunden.</li>
@@ -296,28 +348,30 @@ const UI = (() => {
   /* ================= Mitarbeiter ================= */
   function tabStaff() {
     const S = Engine.S, wh = I.weeklyHours(), C = I.CONTRACTS;
-    const roleCov = r => S.staff.filter(s => s.role === r && !I.isSick(s, S.time)).reduce((a, s) => a + I.coverage(s), 0);
+    const roleCov = r => S.staff.filter(s => (r === 'koch' ? (s.role === 'koch' || s.role === 'chef') : s.role === r) && !I.isAway(s, S.time)).reduce((a, s) => a + I.coverage(s), 0);
     let monthly = 0;
     for (const s of S.staff) monthly += s.wage * I.staffHours(s) * 4.33 * (1 + C[s.contract].share);
     const team = S.staff.map(s => {
-      const sick = I.isSick(s, S.time);
+      const sick = I.isSick(s, S.time), vac = I.onVacation(s, S.time), planned = s.vacFrom && s.vacFrom > S.time;
       const mw = I.marketWage(s.role, s.skill);
       return `<tr data-key="${s.id}">
-        <td><b>${GD.roles[s.role].icon} ${esc(s.name)}</b><small>${GD.roles[s.role].name} · seit ${s.days || 0} Tagen</small></td>
+        <td><b>${GD.roles[s.role].icon} ${esc(s.name)}</b><small>${GD.roles[s.role].name} · seit ${s.days || 0} Tagen${I.inProbation(s) ? ` · Probezeit bis ${new Date((s.hired || S.startTime) + GD.probationDays * U.DAY).toLocaleDateString('de-DE')}` : ''}</small></td>
         <td><select data-act="contract" data-id="${s.id}">${Object.entries(C).map(([k, c]) => `<option value="${k}" ${s.contract === k ? 'selected' : ''}>${c.name} (${c.hours} h)</option>`).join('')}</select>
           <small>deckt ${pct(I.coverage(s))} ab</small></td>
         <td>${bar(s.skill)}<small>Können ${Math.round(s.skill)}</small></td>
         <td>${bar(s.mot)}<small>Motivation ${Math.round(s.mot)} %</small></td>
         <td><input type="number" step="0.1" min="${GD.minWage}" value="${s.wage.toFixed(2)}" data-act="wage" data-id="${s.id}" class="w80"> €/h
           <small class="${s.wage < mw - 0.3 ? 'red-t' : s.wage > mw + 0.5 ? 'green-t' : ''}">Markt: ${eur(mw)}</small></td>
-        <td>${sick ? `<span class="pill red">krank bis ${relDay(s.sickUntil)}</span>` : '<span class="pill green">einsatzbereit</span>'}</td>
+        <td>${sick ? `<span class="pill red">krank bis ${relDay(s.sickUntil)}</span>` : vac ? `<span class="pill warn">🏖️ Urlaub bis ${relDay(s.vacUntil)}</span>` : '<span class="pill green">einsatzbereit</span>'}
+          <small>🏖️ ${Math.round(s.vac || 0)} Urlaubstage übrig${planned ? ` · Urlaub ab ${relDay(s.vacFrom)}` : ''}${(s.vac || 0) > 12 && new Date(S.time).getMonth() >= 8 ? ' · <span class="red-t">urlaubsreif</span>' : ''}</small></td>
         <td class="acts"><button class="btn sm" data-act="bonus" data-id="${s.id}" title="Motivation +14">Prämie 200 €</button>
           <button class="btn sm" data-act="train" data-id="${s.id}" ${s.trainedUntil > S.time ? 'disabled' : ''} title="Können verbessern">Schulung ${s.role === 'koch' ? '650' : '400'} €</button>
+          <button class="btn sm" data-act="vacation" data-id="${s.id}" ${(s.vac || 0) < 6 || vac || sick || planned ? 'disabled' : ''} title="Ab morgen eine Woche Urlaub (6 Tage)">🏖️ Urlaub</button>
           <button class="btn sm danger" data-act="fire" data-id="${s.id}">Kündigen</button></td>
       </tr>`;
     }).join('');
     const apps = S.applicants.map(a => `<tr data-key="${a.id}">
-        <td><b>${GD.roles[a.role].icon} ${esc(a.name)}</b><small>${GD.roles[a.role].name}</small></td>
+        <td><b>${GD.roles[a.role].icon} ${esc(a.name)}</b><small>${GD.roles[a.role].name}${GD.roles[a.role].desc ? ' – ' + GD.roles[a.role].desc : ''}</small></td>
         <td>${bar(a.skill)}<small>Können ${a.skill}</small></td>
         <td>${eur(a.wage)} / h<small>≈ ${eur(a.wage * 40 * 4.33, 0)} brutto/Monat (Vollzeit)</small></td>
         <td><select id="ap-${a.id}">${Object.entries(C).map(([k, c]) => `<option value="${k}">${c.name} (${c.hours} h/Woche)</option>`).join('')}</select></td>
@@ -326,7 +380,7 @@ const UI = (() => {
       </tr>`).join('');
     return `
     <div class="kpis">
-      ${kpi('Team', S.staff.length + ' Personen', `${S.staff.filter(s => s.role === 'koch').length} Küche · ${S.staff.filter(s => s.role === 'kellner').length} Service · ${S.staff.filter(s => s.role === 'spueler').length} Spülen`)}
+      ${kpi('Team', S.staff.length + ' Personen', `${S.staff.filter(s => s.role === 'koch' || s.role === 'chef').length} Küche · ${S.staff.filter(s => s.role === 'kellner').length} Service · ${S.staff.filter(s => s.role === 'spueler').length} Spülen${S.staff.some(s => s.role === 'bar') ? ` · ${S.staff.filter(s => s.role === 'bar').length} Bar` : ''}`)}
       ${kpi('Küche besetzt', num(roleCov('koch'), 2), 'Köche gleichzeitig (Ø)', roleCov('koch') < 1 ? 'hot' : '')}
       ${kpi('Service besetzt', num(roleCov('kellner'), 2), 'Servicekräfte gleichzeitig (Ø)', roleCov('kellner') < 1 ? 'hot' : '')}
       ${kpi('Spüle besetzt', num(roleCov('spueler'), 2), 'Spülkräfte gleichzeitig (Ø)')}
@@ -335,7 +389,8 @@ const UI = (() => {
     </div>
     ${card('Schichtplanung', `<p>Dein Restaurant braucht <b>${num(wh, 1)} Arbeitsstunden pro Woche</b> und Posten. Eine Vollzeitkraft arbeitet ${S.overtime ? '48' : '40'} Std. –
       sie deckt also ${pct(Math.min(1, (S.overtime ? 48 : 40) / Math.max(1, wh)))} der Zeit ab. Das Spiel plant die Schichten automatisch.</p>
-      <p class="muted small">Faustregel: Pro ~25–30 Plätzen 1 Koch und 1 Servicekraft gleichzeitig, ab ~40 Plätzen eine Spülkraft. Kranke Mitarbeiter bekommen ihren Lohn weiter (Entgeltfortzahlung).</p>
+      <p class="muted small">Faustregel: Pro ~25–30 Plätzen 1 Koch und 1 Servicekraft gleichzeitig, ab ~40 Plätzen eine Spülkraft. Eine Küchenchefin hebt Qualität und Tempo, eine Barkraft verkauft mehr Getränke und macht Cocktails möglich. Kranke und Urlauber bekommen ihren Lohn weiter.</p>
+      <p class="muted small">Jede Person hat ${GD.vacationDays} Urlaubstage im Jahr. Wer im Herbst noch viele Tage übrig hat, wird unzufrieden – Resturlaub verfällt zum Jahreswechsel. In den ersten ${GD.probationDays / 30} Monaten (Probezeit) gilt eine Kündigungsfrist von 2 statt 4 Wochen.</p>
       <label class="chk"><input type="checkbox" data-act="overtime" ${S.overtime ? 'checked' : ''}> Überstunden anordnen (+20 % Arbeitszeit, aber Motivation sinkt, mehr Krankheit, Risiko Zollkontrolle)</label>`)}
     ${card('Dein Team', S.staff.length ? `<div class="tscroll"><table class="tbl stack staff"><thead><tr><th>Name</th><th>Vertrag</th><th>Können</th><th>Motivation</th><th>Stundenlohn</th><th>Status</th><th></th></tr></thead><tbody>${team}</tbody></table></div>` : '<p class="muted">Noch niemand eingestellt. Wähle unten aus den Bewerbungen.</p>')}
     ${card('Bewerbungen', apps ? `<div class="tscroll"><table class="tbl stack"><thead><tr><th>Name</th><th>Können</th><th>Gehaltswunsch</th><th>Vertrag</th><th></th><th></th></tr></thead><tbody>${apps}</tbody></table></div>
@@ -387,6 +442,7 @@ const UI = (() => {
         <div><small>Zubereitung</small><b>${Math.round(I.recipeTime(tmp))} Min.</b></div>
       </div>
       <div class="kv"><span>Stimmigkeit</span>${harmBadge(h.score)}</div>${bar(h.score)}
+      <div class="kv"><span>Ernährung</span>${(() => { const d = I.dietOf(tmp); return d.vegan ? '<span class="pill green">🌱 vegan</span>' : d.veg ? '<span class="pill">🥕 vegetarisch</span>' : '<span class="pill">mit Fleisch/Fisch</span>'; })()}</div>
       <ul class="notes">${h.notes.map(n => `<li class="${n[0] === '+' ? 'green-t' : 'red-t'}">${n[0] === '+' ? '✓' : '✗'} ${esc(n[1])}</li>`).join('')}</ul>`;
     }
     return `
@@ -439,10 +495,11 @@ const UI = (() => {
       const h = I.recipeHarmony(r).score, can = I.canCook(r);
       return `<tr class="${r.on ? '' : 'off'} ${st.builder.id === r.id ? 'editing' : ''}" data-key="${r.id}">
         <td><label class="switch"><input type="checkbox" data-act="dish" data-id="${r.id}" ${r.on ? 'checked' : ''}><span></span></label></td>
-        <td><b>${esc(r.name)}</b><small>${recipeLine(r)}</small></td>
+        <td><b>${esc(r.name)}</b>${(() => { const d = I.dietOf(r); return d.vegan ? ' <span class="pill green" title="vegan">🌱 vegan</span>' : d.veg ? ' <span class="pill" title="vegetarisch">🥕 veggie</span>' : ''; })()}${S.lunch.on && S.lunch.id === r.id ? ' <span class="pill warn">Mittagstisch</span>' : ''}<small>${recipeLine(r)}</small></td>
         <td>${harmBadge(h)}</td>
         <td>${eur(cost)}<small>${pct(cost / net)} vom Netto</small></td>
-        <td><input type="number" step="0.1" min="0.5" value="${r.price.toFixed(2)}" data-act="price" data-id="${r.id}" class="w80"> €</td>
+        <td class="nowrap"><input type="number" step="0.1" min="0.5" value="${r.price.toFixed(2)}" data-act="price" data-id="${r.id}" class="w80" aria-label="Preis ${esc(r.name)}"> €
+          ${Math.abs(r.price - I.nicePrice(exp)) > 0.15 ? `<button class="btn xs" data-act="price-exp" data-id="${r.id}" title="Auf Gästeerwartung setzen (${eur(I.nicePrice(exp))})">≈ ${num(I.nicePrice(exp), 2)}</button>` : ''}</td>
         <td><span class="${ratio > 1.12 ? 'red-t' : ratio < 0.92 ? 'green-t' : ''}">${eur(exp)}</span><small>${ratio > 1.12 ? 'zu teuer' : ratio < 0.92 ? 'günstig' : 'angemessen'}</small></td>
         <td>${S.today.dishes[r.id] || 0} / ${sold7[r.id] || 0}</td>
         <td>${!r.on ? '<span class="muted small">nicht auf Karte</span>' : can ? '<span class="pill green">lieferbar</span>' : '<span class="pill red">ausverkauft</span>'}</td>
@@ -455,25 +512,46 @@ const UI = (() => {
     };
     const avgH = act.length ? act.reduce((a, r) => a + I.recipeHarmony(r).score, 0) / act.length : 0;
     const avgQ = act.length ? act.reduce((a, r) => a + I.recipeCost(r) / (r.price / (1 + GD.vatFood)), 0) / act.length : 0;
-    const expD = I.typ().drinkPrice * I.loc().priceTol;
+    const dc = I.dietCoverage();
     return `
     <div class="kpis">
       ${kpi('Auf der Karte', `${act.length} / ${GD.maxOnMenu}`, `${S.recipes.length} Rezepte gespeichert (max. ${GD.maxRecipes})`)}
       ${kpi('Ø Stimmigkeit', act.length ? Math.round(avgH) + ' / 100' : '–', 'gute Kombinationen schmecken besser & verkaufen sich')}
       ${kpi('Ø Wareneinsatzquote', act.length ? pct(avgQ) : '–', 'üblich: 25–32 % (ohne Getränke)')}
       ${kpi('Preiswirkung auf Nachfrage', mul(I.priceDemandMul()), 'unter ×1 = Gäste finden es teuer')}
+      ${kpi('Für alle etwas?', `${dc.veg ? '🥕✓' : '🥕✗'} ${dc.vegan ? '🌱✓' : '🌱✗'}`, `vegetarisches ${dc.veg ? 'vorhanden' : 'fehlt'} · veganes ${dc.vegan ? 'vorhanden' : 'fehlt'} (Hauptgericht)`, dc.veg ? '' : 'hot')}
     </div>
     ${card('📜 Deine Speisekarte', S.recipes.length ? `<div class="tscroll"><table class="tbl stack menu"><thead><tr><th>Karte</th><th>Gericht</th><th>Stimmigkeit</th><th>Wareneinsatz</th><th>Preis (brutto)</th><th>Gäste erwarten</th><th>Verkauft heute / 7 T.</th><th>Lager</th><th></th></tr></thead>
       <tbody>${section('V', 'Vorspeisen')}${section('H', 'Hauptgerichte')}${section('D', 'Desserts')}</tbody></table></div>
+      <div class="row gap wrap mt8"><button class="btn sm" data-act="price-all">Alle Preise auf Gästeerwartung setzen</button><button class="btn sm" data-act="menu-preview">🖨️ Speisekarte ansehen</button></div>
       <p class="muted small">Gäste erwarten einen Preis, der zu den Zutaten passt (7 % MwSt. inklusive). Stimmige Gerichte werden besser bewertet, öfter bestellt und dürfen etwas mehr kosten. Ein vegetarisches Hauptgericht auf der Karte bringt zusätzliche Gäste.</p>`
       : '<p class="muted">Noch keine Rezepte – erstelle unten dein erstes Gericht.</p>')}
     <div class="cols builder">
       <div class="col">${card(st.builder.id ? '✏️ Rezept bearbeiten' : '🧑‍🍳 Rezept-Baukasten', builderHtml())}</div>
       <div class="col">${card('🛒 Produktkatalog', catalogHtml())}</div>
     </div>
-    ${card('🥤 Getränke', `<div class="row gap center wrap"><span>Durchschnittspreis pro Getränk:</span>
-      <input type="number" step="0.1" min="0.5" value="${S.drinkPrice.toFixed(2)}" data-act="drinkprice" class="w80"> €
-      <span class="muted">Gäste erwarten ca. ${eur(expD)} · Einkauf ${eur(I.ingPrice('getraenke'))} · 19 % MwSt.</span></div>`)}`;
+    ${card('🥤 Getränkekarte', `<div class="tscroll"><table class="tbl stack drinks"><thead><tr><th>Karte</th><th>Getränk</th><th>Preis (brutto)</th><th>Gäste erwarten</th><th>Einkauf / Marge</th><th>Heute verkauft</th></tr></thead><tbody>
+      ${Object.entries(GD.drinkCats).map(([k, d]) => { const x = S.drinks[k], e = I.drinkExp(k), cost = I.ingPrice('getr_' + k), net = x.price / (1 + GD.vatDrinks), ratio = x.price / e;
+        return `<tr class="${x.on ? '' : 'off'}" data-key="d-${k}"><td><label class="switch"><input type="checkbox" data-act="drink-on" data-k="${k}" ${x.on ? 'checked' : ''}><span></span></label></td>
+          <td><b>${d.icon} ${d.name}</b>${d.bar ? `<small>${S.staff.some(s2 => s2.role === 'bar') ? 'Barkraft vorhanden ✓' : '<span class="red-t">braucht eine Barkraft</span>'}</small>` : ''}</td>
+          <td class="nowrap"><input type="number" step="0.1" min="0.5" value="${x.price.toFixed(2)}" data-act="drink-price" data-k="${k}" class="w80" aria-label="Preis ${d.name}"> €</td>
+          <td><span class="${ratio > 1.12 ? 'red-t' : ratio < 0.92 ? 'green-t' : ''}">${eur(e)}</span><small>${ratio > 1.12 ? 'zu teuer' : ratio < 0.92 ? 'günstig' : 'angemessen'}</small></td>
+          <td>${eur(cost)}<small>${pct(1 - cost / net)} Rohertrag</small></td>
+          <td>${(S.today.drinkN || {})[k] || 0}</td></tr>`; }).join('')}</tbody></table></div>
+      <div class="row gap wrap mt8"><button class="btn sm" data-act="drinks-exp">Getränkepreise auf Gästeerwartung setzen</button><span class="muted small">19 % MwSt. · Getränke bringen meist die höchste Marge. Morgens wird Kaffee getrunken, abends Bier, Wein und Cocktails.</span></div>`)}
+    <div class="cols">
+      <div class="col">${card('🍽️ Mittagstisch', (() => { const L = S.lunch, mains = S.recipes.filter(r => r.cat === 'H'), r = I.recipe(L.id); return `
+        <div class="row gap wrap"><label class="switch"><input type="checkbox" data-act="lunch-on" ${L.on ? 'checked' : ''}><span></span></label><span>Montag bis Freitag ein günstiges Tagesgericht</span></div>
+        <div class="row gap wrap mt8"><select data-act="lunch-dish"><option value="">– Gericht wählen –</option>${mains.map(x => `<option value="${x.id}" ${L.id === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>
+          <input type="number" step="0.1" min="1" value="${(L.price || 0).toFixed(2)}" data-act="lunch-price" class="w80" aria-label="Preis Mittagstisch"> €</div>
+        <div class="row gap wrap mt8"><span class="small">von</span><input type="time" step="900" value="${L.from}" data-act="lunch-from"><span class="small">bis</span><input type="time" step="900" value="${L.to}" data-act="lunch-to"></div>
+        <p class="muted small">${r ? `Gäste erwarten für den Mittagstisch etwa ${eur(I.lunchExp())} (15 % unter Karte). Wirkung: ${I.lunchBoost() >= 0 ? '+' : ''}${pct(I.lunchBoost())} Gäste mittags.` : 'Ein günstiges Mittagsgericht lockt Berufstätige – besonders in der Stadt.'}${L.on && I.lunchActive(S.time) ? ' <b class="green-t">Läuft gerade.</b>' : ''}</p>`; })())}</div>
+      <div class="col">${card('🍹 Happy Hour', (() => { const H = S.happy; return `
+        <div class="row gap wrap"><label class="switch"><input type="checkbox" data-act="happy-on" ${H.on ? 'checked' : ''}><span></span></label><span>Rabatt auf alkoholische Getränke</span></div>
+        <div class="row gap wrap mt8"><span class="small">von</span><input type="time" step="900" value="${H.from}" data-act="happy-from"><span class="small">bis</span><input type="time" step="900" value="${H.to}" data-act="happy-to">
+          <select data-act="happy-disc">${[0.2, 0.3, 0.4, 0.5].map(v => `<option value="${v}" ${Math.abs(H.disc - v) < 0.01 ? 'selected' : ''}>−${v * 100} %</option>`).join('')}</select></div>
+        <p class="muted small">Lockt in der Zeit ca. +${pct(H.disc * 0.35)} Gäste an, die mehr und häufiger Alkohol bestellen – aber zum kleineren Preis.${H.on && I.happyNow(S.time) ? ' <b class="green-t">Läuft gerade.</b>' : ''}</p>`; })())}</div>
+    </div>`;
   }
 
   /* ================= Lager ================= */
@@ -487,16 +565,17 @@ const UI = (() => {
       const soon = (S.stock[k] || []).filter(b => b.exp - S.time < U.DAY).reduce((a, b) => a + b.q, 0);
       const avg = I.avgUsage(k), today = S.usage[k] || 0;
       const reach = avg ? q / avg : null;
-      const step = ig.unit === 'Stk' || ig.unit === 'Getränk' ? 1 : ig.price > 100 ? 0.01 : 0.5;
+      const need = I.roundQty(k, (S.auto.target[k] || 0) - q - pend);
+      const step = ig.unit === 'Stk' || ig.unit === 'Getränk' ? 1 : ig.price > 100 ? 0.01 : 0.05;
       return `<tr class="${upg[k] ? '' : 'off'}" data-key="${k}">
         <td><b>${ig.icon} ${esc(ig.name)}</b><small>${ig.cool ? '❄️ Kühlware' : '📦 Trockenlager'} · hält ${num(I.shelfDays(k), 0)} Tage${I.inSeason(k) ? '' : ' · außer Saison'}</small></td>
         <td><b class="${upg[k] && avg && q < avg ? 'red-t' : ''}">${amt(k, q)}</b>${soon > 0.0005 ? `<small class="red-t">${amt(k, soon)} verderben in &lt;24 h</small>` : ''}</td>
         <td>${avg !== null ? amt(k, avg) : '–'}<small>heute ${amt(k, today)}</small></td>
         <td>${reach !== null ? num(reach, 1) + ' Tage' : '–'}</td>
         <td>${unitPrice(k)}</td>
-        <td>${pend ? `<span class="pill">${amt(k, pend)} unterwegs</span>` : '–'}</td>
-        <td><input type="number" min="0" step="${step}" value="${S.auto.target[k] || 0}" data-act="target" data-k="${k}" class="w80"><small>${ig.unit}</small></td>
-        <td class="order"><input type="number" min="0" step="${step}" placeholder="${ig.unit}" id="oq-${k}" class="w70" data-keep>
+        <td>${pend ? `<span class="pill">${amt(k, pend)} unterwegs</span>` : (need > 0 ? '' : '–')}${need > 0 ? `<button class="btn xs refill" data-act="refill" data-k="${k}" title="Bis zur Zielmenge nachbestellen (Lieferung ${relDay(I.nextDelivery(S.time))})">＋ ${amt(k, need)} auffüllen</button>` : ''}</td>
+        <td><input type="number" min="0" step="${step}" value="${+(S.auto.target[k] || 0).toFixed(3)}" data-act="target" data-k="${k}" class="w80"><small>${ig.unit}</small></td>
+        <td class="order"><input type="number" min="0" step="${step}" placeholder="${ig.unit}" id="oq-${k}" class="w70" data-keep aria-label="Menge ${esc(ig.name)}">
           <button class="btn sm primary" data-act="order" data-k="${k}">Bestellen</button>
           <button class="btn sm" data-act="express" data-k="${k}" title="Lieferung in 2 Std., +35 %">Express</button>
           ${q > 0 ? `<button class="btn sm ghost" data-act="discard" data-k="${k}" title="Bestand entsorgen">🗑️</button>` : ''}</td>
@@ -504,7 +583,8 @@ const UI = (() => {
     }).join('');
     const cc = I.capacity(true), dc = I.capacity(false), cu = I.usedCapacity(true), du = I.usedCapacity(false);
     const nd = I.nextDelivery(S.time);
-    const allOpts = Object.entries(GD.productCats).map(([c, cc2]) => `<optgroup label="${cc2.name}">${Object.values(P).filter(p => p.cat === c).map(p => `<option value="${p.id}">${p.icon} ${p.name} (${unitPrice(p.id)})</option>`).join('')}</optgroup>`).join('');
+    const drinkOpts = `<optgroup label="Getränke">${Object.keys(GD.drinkCats).map(k => `<option value="getr_${k}">${GD.drinkCats[k].icon} ${GD.drinkCats[k].name} (${unitPrice('getr_' + k)})</option>`).join('')}</optgroup>`;
+    const allOpts = drinkOpts + Object.entries(GD.productCats).map(([c, cc2]) => `<optgroup label="${cc2.name}">${Object.values(P).filter(p => p.cat === c).map(p => `<option value="${p.id}">${p.icon} ${p.name} (${unitPrice(p.id)})</option>`).join('')}</optgroup>`).join('');
     return `
     <div class="kpis">
       ${kpi('Kühlung & TK', `${num(cu, 0)} / ${num(cc, 0)} kg`, bar(cu, cc, cu > cc * 0.9 ? 'low' : 'mid'), cu > cc * 0.9 ? 'hot' : '')}
@@ -512,9 +592,14 @@ const UI = (() => {
       ${kpi('Nächste Lieferung', relDay(nd), 'Bestellungen bis 22 Uhr · sonntags keine Lieferung')}
       ${kpi('Verderb heute', eur(S.today.waste, 0), 'Warenwert entsorgt')}
     </div>
+    ${card('🚚 Lieferant', `<div class="supgrid">${Object.entries(GD.suppliers).map(([k, x]) => `<button class="choice ${(S.supplier || 'grossmarkt') === k ? 'sel' : ''}" data-act="supplier" data-k="${k}">
+        <b>${x.icon} ${x.name}</b><small>${x.desc}</small>
+        <span class="tags"><i>Preise ${x.price === 1 ? '±0' : (x.price > 1 ? '+' : '−') + Math.round(Math.abs(x.price - 1) * 100)} %</i><i>Qualität ${x.q > 0 ? '+' : ''}${x.q}</i>${x.shelf !== 1 ? `<i>Haltbarkeit ${x.shelf > 1 ? '+' : '−'}${Math.round(Math.abs(x.shelf - 1) * 100)} %</i>` : ''}${x.demand ? `<i>Gäste ${x.demand > 0 ? '+' : '−'}${num(Math.abs(x.demand) * 100, 0)} %</i>` : ''}</span></button>`).join('')}</div>
+      <p class="muted small">Gilt für Lebensmittel (nicht für Getränke) ab der nächsten Bestellung. Bio und regional heben auch die Preise, die Gäste akzeptieren.</p>`)}
     ${card('Automatische Nachbestellung', `<div class="row gap center wrap">
       <label class="switch"><input type="checkbox" data-act="auto" ${S.auto.on ? 'checked' : ''}><span></span></label>
       <span>Jeden Abend um 21:00 Uhr wird auf die <b>Zielmenge</b> aufgefüllt (Bestand + unterwegs).</span>
+      <label class="chk"><input type="checkbox" data-act="smart" ${S.auto.smart !== false ? 'checked' : ''}> Zielmengen automatisch an den Verbrauch anpassen</label>
       <button class="btn sm" data-act="recommend">Zielmengen für aktuelle Karte berechnen</button></div>
       <p class="muted small">Nach dem Ändern der Speisekarte solltest du die Zielmengen neu berechnen lassen. Kühlware verdirbt schnell – zu viel erzeugt Abfall, zu wenig „ausverkauft“. Ab 500 € Bestellwert gibt es 3 % Rabatt.</p>`)}
     ${card('Bestand', `<div class="tscroll"><table class="tbl stack stock"><thead><tr><th>Produkt</th><th>Bestand</th><th>Ø Verbrauch/Tag</th><th>Reicht</th><th>Einkaufspreis</th><th>Bestellt</th><th>Zielmenge</th><th>Bestellen</th></tr></thead><tbody>${rows}</tbody></table></div>
@@ -551,7 +636,7 @@ const UI = (() => {
     const todayRev = T.revFood + T.revDrinks;
     const last30 = H.slice(-30);
     const sumR = last30.reduce((a, h) => a + h.rev, 0), sumC = last30.reduce((a, h) => a + h.costs, 0);
-    const CN = { wages: 'Personal', ingredients: 'Wareneinkauf', rent: 'Miete', fixed: 'Fixkosten', energy: 'Energie', marketing: 'Marketing', loans: 'Kreditraten', other: 'Sonstiges', invest: 'Investitionen' };
+    const CN = { wages: 'Personal', ingredients: 'Wareneinkauf', rent: 'Miete', fixed: 'Fixkosten', energy: 'Energie', marketing: 'Marketing', loans: 'Kreditraten', other: 'Sonstiges', invest: 'Investitionen', delivery: 'Lieferdienst-Provision', tax: 'Steuern' };
     const costMap = {};
     for (const h of last30) for (const k in h.costMap) costMap[k] = (costMap[k] || 0) + h.costMap[k];
     const fixed = GD.fixedMonthly.reduce((a, f) => a + f.amount, 0);
@@ -571,10 +656,22 @@ const UI = (() => {
         ${card('Kostenstruktur (30 Tage)', Object.keys(costMap).length ? `<table class="tbl slim">${Object.entries(costMap).sort((a, b) => b[1] - a[1]).map(([k, v]) =>
           `<tr><td>${CN[k] || k}</td><td class="r">${eur(v, 0)}</td><td class="r muted">${k === 'invest' || sumR < 500 ? '' : pct(v / sumR) + ' vom Umsatz'}</td></tr>`).join('')}</table>` : '<p class="muted">Noch keine Daten.</p>')}
         ${card('Tagesabschlüsse', H.length ? `<div class="tscroll"><table class="tbl slim"><thead><tr><th>Datum</th><th>Gäste</th><th>Umsatz</th><th>Kosten</th><th>Ergebnis</th><th>Ø ★</th></tr></thead><tbody>
-          ${H.slice(-14).reverse().map(h => `<tr><td>${new Date(h.date).toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' })}</td><td>${h.guests}${h.lost ? ` <small class="muted">(−${h.lost})</small>` : ''}</td><td>${eur(h.rev, 0)}</td><td>${eur(h.costs, 0)}</td><td class="${h.rev - h.costs < 0 ? 'red-t' : 'green-t'}">${eur(h.rev - h.costs, 0)}</td><td>${h.rating ? num(h.rating, 1) : '–'}</td></tr>`).join('')}
+          ${H.slice(-14).reverse().map(h => `<tr><td>${parseDay(h.date).toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' })}</td><td>${h.guests}${h.lost ? ` <small class="muted">(−${h.lost})</small>` : ''}</td><td>${eur(h.rev, 0)}</td><td>${eur(h.costs, 0)}</td><td class="${h.rev - h.costs < 0 ? 'red-t' : 'green-t'}">${eur(h.rev - h.costs, 0)}</td><td>${h.rating ? num(h.rating, 1) : '–'}</td></tr>`).join('')}
           </tbody></table></div>` : '<p class="muted">Noch kein Tag abgeschlossen.</p>')}
       </div>
       <div class="col">
+        ${(() => { const Y = S.yearAcc, todayCostsY = Object.entries(T.costs).filter(([k]) => k !== 'invest' && k !== 'tax').reduce((a, [, v]) => a + v, 0);
+          const Yn = { ...Y, rev: Y.rev + todayRev, costs: Y.costs + todayCostsY, invest: Y.invest + (T.costs.invest || 0) }, tx = I.taxFor(I.yearProfit(Yn));
+          return card(`🧾 Jahr ${Y.y} bisher`, `<table class="tbl slim">
+            <tr><td>Umsatz (netto)</td><td class="r">${eur(Yn.rev, 0)}</td></tr>
+            <tr><td>Betriebskosten</td><td class="r">−${eur(Yn.costs, 0)}</td></tr>
+            <tr><td>Abschreibung (Investitionen ÷ 5)</td><td class="r">−${eur(Yn.invest * 0.2, 0)}</td></tr>
+            <tr><td><b>Gewinn vor Steuern</b></td><td class="r"><b class="${tx.profit < 0 ? 'red-t' : 'green-t'}">${eur(tx.profit, 0)}</b></td></tr>
+            <tr><td>Einkommensteuer (geschätzt)</td><td class="r">${eur(tx.est, 0)}</td></tr>
+            <tr><td>Gewerbesteuer (Hebesatz 400 %)</td><td class="r">${eur(tx.gew, 0)}</td></tr>
+            <tr><td>Anrechnung Gewerbesteuer</td><td class="r">−${eur(tx.credit, 0)}</td></tr>
+            <tr><td><b>Steuern fällig im Januar</b></td><td class="r"><b>${eur(tx.tax, 0)}</b></td></tr></table>
+            <p class="muted small">Vereinfacht: Du führst das Restaurant als Einzelunternehmen. Leg genug zur Seite – die Steuer wird am Jahresanfang auf einmal abgebucht.</p>`); })()}
         ${card('Monatliche Fixkosten', `<table class="tbl slim">
           <tr><td>Miete (${I.loc().name}, ${I.typ().name})</td><td class="r">${eur(I.loc().rent * I.typ().rent * I.diff().costMul, 0)}</td></tr>
           ${GD.fixedMonthly.map(f => `<tr><td>${f.name}</td><td class="r">${eur(f.amount, 0)}</td></tr>`).join('')}
@@ -630,6 +727,12 @@ const UI = (() => {
       ${kpi('Investiert gesamt', eur(Object.entries(S.upgrades).reduce((a, [k, l]) => a + GD.upgrades[k].levels.slice(0, l).reduce((x, y) => x + y, 0), 0), 0), '')}
       ${kpi('Werbewirkung', mul(I.marketingMul()), 'Details unter „Werben“')}
     </div>
+    ${card('🪑 Tischplan', `<p class="muted small">Wie du deine ${I.typ().seats + 8 * Engine.api.up('tische')} Innenplätze auf Tische verteilst, entscheidet, wie gut sie genutzt werden: Ein Paar am Sechsertisch blockiert vier Plätze, eine Sechsergruppe braucht zwei zusammengestellte Tische. Umstellen ist kostenlos.</p>
+      <div class="mixgrid">${Object.entries(I.TABLE_MIX).map(([k, m]) => `<button class="choice ${(S.tableMix || 'ausgewogen') === k ? 'sel' : ''}" data-act="table-mix" data-k="${k}"><b>${m.name}</b><small>${m.desc}</small></button>`).join('')}</div>
+      <p class="small">Aktuell: ${(() => { const c = {}; for (const t of I.tables()) if (!t.terr) c[t.size] = (c[t.size] || 0) + 1; return Object.keys(c).sort().map(k => `${c[k]}× ${k}er-Tisch`).join(' · '); })()}${Engine.api.up('terrasse') ? ' · Terrasse: 6× 4er-Tisch' : ''}</p>`)}
+    ${card('🎨 Einrichtungsstil', `<p class="muted small">Passt der Stil zu deiner Küchenrichtung (${esc(I.theme().name)}), fühlen sich die Gäste wohler (+10 Ambiente) und akzeptieren etwas höhere Preise (+4 %). ${S.type === 'fine' ? 'Im Fine Dining zählt „Elegant“ wie eine zusätzliche Ambiente-Stufe. ' : ''}Umgestalten kostet ${eur(I.decorCost(), 0)}.</p>
+      <div class="decogrid">${Object.entries(GD.decor).map(([k, d]) => { const fit = d.fits.includes(S.theme); return `<button class="choice ${S.decor === k ? 'sel' : ''}" data-act="decor" data-k="${k}"><b>${d.icon} ${d.name}</b><small>${d.desc}</small>${fit ? '<span class="pill green">passt zu deiner Küche</span>' : ''}</button>`; }).join('')}</div>
+      <p class="small">Aktuell: ${S.decor ? `${GD.decor[S.decor].icon} ${GD.decor[S.decor].name}${I.decorFit() ? ' ✓ passend' : ''}` : 'Standard-Einrichtung'} · Ambiente-Wert ${Math.round(I.ambienceScore())} / 100</p>`)}
     ${card('Ausbau', ups)}
     ${card('Dienstleister', `<div class="ugrid">${sv}</div>`)}`;
   }
@@ -727,6 +830,10 @@ const UI = (() => {
       ${kpi('Werbeausgaben 30 Tage', eur(spend30, 0), 'inkl. Standgebühren')}
     </div>
     ${card('📱 Social Media', social)}
+    ${card('🛵 Lieferdienst', `<div class="row gap wrap"><label class="switch"><input type="checkbox" data-act="delivery" ${S.delivery.on ? 'checked' : ''}><span></span></label>
+      <span>Auf einer Liefer-Plattform bestellbar sein${S.delivery.setup ? '' : ' (einmalig 350 € für Anmeldung, Tablet & Verpackung)'}</span></div>
+      <p class="muted small">Zusätzliche Bestellungen – in der Stadt viele, im Dorf wenige. Die Plattform behält ${pct(GD.deliveryFee)} vom Umsatz, dazu Verpackung. Lieferungen belegen keine Tische, aber deine Küche. Wird es zu voll, werden Bestellungen storniert.</p>
+      ${S.delivery.on ? `<p class="small">Heute: <b>${S.today.deliveries || 0}</b> Lieferungen · Provision ${eur(S.today.costs.delivery || 0, 0)}</p>` : ''}`)}
     <div class="cols">
       <div class="col">
         ${card(`📰 Zeitungswerbung – ${GD.newspaper.names[S.location]}`, `<div class="ugrid">${news}</div>
@@ -753,15 +860,15 @@ const UI = (() => {
   const TUT = [
     { title: 'Willkommen, Chef! 👋', text: 'Ich zeige dir kurz, wie du dein Restaurant führst. Alles läuft in <b>Echtzeit</b> – auch wenn das Spiel geschlossen ist. Du kannst das Tutorial jederzeit über ☰ neu starten.' },
     { hl: 'top', title: 'Die Kopfzeile', text: 'Oben siehst du Datum, Uhrzeit und Wetter, ob gerade geöffnet ist, deinen <b>Kontostand</b> und deinen <b>Ruf</b> (Sterne aus den Gästebewertungen). Der Ruf entscheidet, wie viele Gäste kommen.' },
-    { tab: 'status', title: 'Status', text: 'Dein Cockpit: Im <b>Gastraum</b> siehst du jeden Platz live – gelb wartet auf Bedienung, rot aufs Essen, grün isst, blau zahlt. Rote und gelbe Hinweise oben sind anklickbar und führen dich direkt zum Problem.' },
+    { tab: 'status', title: 'Status', text: 'Dein Cockpit: Im <b>Gastraum</b> siehst du jeden Tisch live – gelb wartet auf Bedienung, rot aufs Essen, grün isst, blau zahlt. Hinweise oben sind anklickbar und führen direkt zum Problem. Jeden Morgen erscheint hier ein <b>Tagesbericht</b> mit Tipps. Entscheidungen kannst du mit „Später“ in die <b>🔔 Glocke</b> legen.' },
     { tab: 'staff', title: 'Mitarbeiter', text: 'Ohne Team läuft nichts! Stelle mindestens <b>einen Koch</b> und <b>eine Servicekraft</b> ein – besser je zwei, denn eine Vollzeitkraft deckt nur einen Teil deiner Öffnungszeit ab. Achte auf Können, Lohn und Motivation.',
       check: S => S.staff.some(s => s.role === 'koch') && S.staff.some(s => s.role === 'kellner'), checkOk: 'Koch und Service sind an Bord.', checkTodo: 'Stelle unten bei „Bewerbungen“ Personal ein.' },
     { tab: 'hours', title: 'Öffnungszeiten', text: 'Lege für jeden Tag fest, wann geöffnet ist – auch mit Mittagspause. Mehr Stunden bringen mehr Gäste, brauchen aber mehr Personal. Ein Ruhetag entlastet dein Team.' },
-    { tab: 'menu', title: 'Speisekarte', text: 'Du startest mit ein paar typischen Gerichten. Im <b>Rezept-Baukasten</b> kombinierst du eigene Gerichte aus <b>Hauptbestandteil, Beilage und einer von 20 Saucen</b> – plus optionale Extras wie Trüffel. Die Produkte wählst du im <b>Katalog</b> (Gemüse, Obst, Fleisch & Fisch, Milchprodukte, Specials …) mit echten Großhandelspreisen. Passt alles zusammen, steigt die Stimmigkeit – und damit Bewertung und Nachfrage.' },
+    { tab: 'menu', title: 'Speisekarte', text: 'Du startest mit ein paar typischen Gerichten. Im <b>Rezept-Baukasten</b> kombinierst du eigene Gerichte aus <b>Hauptbestandteil, Beilage und einer von 20 Saucen</b> – plus optionale Extras wie Trüffel. Die Produkte wählst du im <b>Katalog</b> (Gemüse, Obst, Fleisch & Fisch, Milchprodukte, Specials …) mit echten Großhandelspreisen. Passt alles zusammen, steigt die Stimmigkeit. Denk an ein <b>vegetarisches/veganes</b> Gericht, pflege die <b>Getränkekarte</b> (höchste Marge!) und probier Mittagstisch oder Happy Hour.' },
     { tab: 'stock', title: 'Lagerbestand', text: 'Jedes Produkt hat seine eigene Haltbarkeit – Fisch nur 2 Tage, Reis ein Jahr. Die <b>automatische Nachbestellung</b> füllt jeden Abend um 21 Uhr auf die Zielmenge auf; nach Änderungen an der Karte einfach neu berechnen lassen. Lieferung kommt morgens um 7 Uhr – sonntags gar nicht.' },
     { tab: 'finance', title: 'Finanzen', text: 'Umsatz, Kosten und Kassenbuch. Miete und Fixkosten gehen am 1. ab, die Umsatzsteuer am 10. Brauchst du Geld, kannst du unten per <b>Schieberegler einen Kredit</b> zwischen 1.000 und 500.000 € beantragen – die Bank prüft deine Bonität.' },
     { tab: 'ads', title: 'Werben', text: 'Erstelle einen <b>Social-Media-Account</b> und bestimme, wie oft gepostet wird und wie viel Werbebudget fließt. Dazu Zeitungsanzeigen und <b>Stände auf Festen</b> wie Kirmes oder Stadtfest. Werbung bringt Gäste – und macht dich als Arbeitgeber attraktiver.' },
-    { tab: 'upgrades', title: 'Verbesserungen', text: 'Investiere in mehr Tische, Terrasse, Küche oder Kühlhaus. Mehr Werbung nützt nur, wenn Platz, Küche und Service mithalten!' },
+    { tab: 'upgrades', title: 'Verbesserungen', text: 'Investiere in mehr Tische, Terrasse, Küche oder Kühlhaus und wähle deinen <b>Tischplan</b> (viele Zweier- oder große Tische). Mehr Werbung nützt nur, wenn Platz, Küche und Service mithalten! Logo, Name und Farbe änderst du über ☰ → „Restaurant gestalten“.' },
     { title: 'Los geht’s! 🎉', text: 'Das war’s. Tipp für den Start: Personal einstellen, Öffnungszeiten prüfen, und dann zur Mittags- oder Abendzeit im Status zuschauen, wie die ersten Gäste kommen. Viel Erfolg!' }
   ];
   function tutorialHtml() {
@@ -795,13 +902,24 @@ const UI = (() => {
     if (S.over) return `<div class="modal"><div class="mbox"><h2>💸 Game Over</h2><p>${esc(S.over.reason)}</p>
       <p class="muted">${esc(S.name)} hat ${Math.floor((S.over.t - S.startTime) / U.DAY)} Tage durchgehalten.</p>
       <button class="btn primary" data-act="newgame-force">Neues Restaurant gründen</button></div></div>`;
-    if (S.pending.length) {
-      const p = S.pending[0];
+    const showP = st.inbox ? S.pending[0] : S.pending.find(x => !x.seen);
+    if (!showP && st.inbox) st.inbox = false;
+    if (showP) {
+      const p = showP, idx = S.pending.indexOf(p);
       const defLabel = (p.choices.find(c => c.k === p.def) || {}).label || '';
-      return `<div class="modal"><div class="mbox"><div class="mtag">Entscheidung · die Zeit läuft weiter</div><h2>${esc(p.title)}</h2><p>${esc(p.text)}</p>
+      return `<div class="modal" role="dialog" aria-modal="true"><div class="mbox"><div class="mtag">Entscheidung${S.pending.length > 1 ? ` ${idx + 1} von ${S.pending.length}` : ''} · die Zeit läuft weiter</div><h2>${esc(p.title)}</h2><p>${esc(p.text)}</p>
         ${p.deadline ? `<p class="muted small">⏳ Antwort bis ${relDay(p.deadline)} – sonst wird automatisch „${esc(defLabel)}“ gewählt.</p>` : ''}
-        <div class="row gap wrap">${p.choices.map(c => `<button class="btn ${c.k === p.def ? 'primary' : ''}" data-act="decide" data-id="${p.id}" data-k="${c.k}">${esc(c.label)}</button>`).join('')}</div></div></div>`;
+        <div class="row gap wrap">${p.choices.map(c => `<button class="btn ${c.k === p.def ? 'primary' : ''}" data-act="decide" data-id="${p.id}" data-k="${c.k}">${esc(c.label)}</button>`).join('')}</div>
+        <div class="row end"><button class="btn ghost sm" data-act="snooze" data-id="${p.id}">Später entscheiden (🔔 oben)</button></div></div></div>`;
     }
+    if (st.styleOpen) return styleModal();
+    if (S.yearReport && !S.yearReport.seen) { const Y = S.yearReport; return `<div class="modal" role="dialog" aria-modal="true"><div class="mbox"><div class="mtag">Jahresabschluss</div><h2>🧾 Dein Jahr ${Y.y}</h2>
+      <div class="kpis two">${kpi('Gäste', num(Y.guests))}${kpi('Gewinn vor Steuern', `<span class="${Y.profit < 0 ? 'red-t' : 'green-t'}">${eur(Y.profit, 0)}</span>`)}${kpi('Steuern', eur(Y.tax, 0))}</div>
+      <table class="tbl slim"><tr><td>Umsatz (netto)</td><td class="r">${eur(Y.rev, 0)}</td></tr><tr><td>Betriebskosten</td><td class="r">−${eur(Y.costs, 0)}</td></tr><tr><td>Abschreibungen</td><td class="r">−${eur(Y.invest * 0.2, 0)}</td></tr>
+        <tr><td>Einkommensteuer</td><td class="r">${eur(Y.est, 0)}</td></tr><tr><td>Gewerbesteuer</td><td class="r">${eur(Y.gew, 0)}</td></tr><tr><td>Anrechnung</td><td class="r">−${eur(Y.credit, 0)}</td></tr></table>
+      <p class="muted small">${Y.tax > 0 ? 'Die Steuern wurden vom Konto abgebucht.' : 'Kein steuerpflichtiger Gewinn – keine Steuern fällig.'} Resturlaub deines Teams ist verfallen, alle haben wieder ${GD.vacationDays} Tage.</p>
+      <div class="row end"><button class="btn primary" data-act="year-ok">Auf ins neue Jahr!</button></div></div></div>`; }
+    if (st.menuPreview) return menuPreview();
     if (st.offline) {
       const o = st.offline;
       return `<div class="modal"><div class="mbox"><div class="mtag">Während du weg warst</div>
@@ -812,6 +930,30 @@ const UI = (() => {
         <button class="btn primary" data-act="close-offline">Weiter</button></div></div>`;
     }
     return '';
+  }
+
+  /* ================= Restaurant gestalten ================= */
+  function styleModal() {
+    const S = Engine.S, sy = S.style || {}, cur = sy.logo || GD.themes[S.theme].icon, acc = sy.accent || 'safran';
+    return `<div class="modal" role="dialog" aria-modal="true"><div class="mbox"><h2>🎨 Restaurant gestalten</h2>
+      <label class="field"><span>Name</span><input type="text" id="style-name" maxlength="40" value="${esc(S.name)}" data-keep></label>
+      <h4>Logo</h4><div class="logogrid">${LOGOS.map(l => `<button class="${cur === l ? 'sel' : ''}" data-act="style-logo" data-k="${l}" aria-label="Logo ${l}">${l}</button>`).join('')}</div>
+      <h4>Akzentfarbe</h4><div class="accgrid">${Object.entries(ACCENTS).map(([k, [n, c]]) => `<button class="${acc === k ? 'sel' : ''}" data-act="style-accent" data-k="${k}" style="--c:${c}"><i></i>${n}</button>`).join('')}</div>
+      <h4>Darstellung</h4><div class="seg"><button class="${sy.light ? '' : 'on'}" data-act="style-light" data-k="0">🌙 Dunkel</button><button class="${sy.light ? 'on' : ''}" data-act="style-light" data-k="1">☀️ Hell</button></div>
+      <p class="muted small">Tischplan und Einrichtungsstil stellst du unter „Verbesserungen“ ein.</p>
+      <div class="row gap end"><button class="btn primary" data-act="style-close">Fertig</button></div></div></div>`;
+  }
+  /* ================= Speisekarte als gedruckte Karte ================= */
+  function menuPreview() {
+    const S = Engine.S, act = I.activeRecipes();
+    const sec = (c, t) => { const r = act.filter(x => x.cat === c); return r.length ? `<h4>${t}</h4>${r.map(x => `<div class="mp-item"><span><b>${esc(x.name)}</b>${I.dietOf(x).vegan ? ' 🌱' : I.dietOf(x).veg ? ' 🥕' : ''}<small>${esc(GD.products[x.main].name)} · ${esc(GD.products[x.side].name)} · ${esc(GD.sauces[x.sauce].name)}${(x.extras || []).length ? ' · ' + x.extras.map(e => esc(GD.products[e].name)).join(', ') : ''}</small></span><i></i><b>${num(x.price, 2)} €</b></div>`).join('')}` : ''; };
+    return `<div class="modal" role="dialog" aria-modal="true"><div class="mbox menucard"><div class="mp-head">${(S.style && S.style.logo) || GD.themes[S.theme].icon}<h2>${esc(S.name)}</h2><small>${esc(I.theme().name)} · ${esc(I.typ().name)}</small></div>
+      ${act.length ? sec('V', 'Vorspeisen') + sec('H', 'Hauptgerichte') + sec('D', 'Desserts') : '<p class="muted">Keine Gerichte auf der Karte.</p>'}
+      ${S.lunch.on && I.recipe(S.lunch.id) ? `<h4>Mittagstisch (Mo–Fr ${S.lunch.from}–${S.lunch.to})</h4><div class="mp-item"><span><b>${esc(I.recipe(S.lunch.id).name)}</b></span><i></i><b>${num(S.lunch.price, 2)} €</b></div>` : ''}
+      <h4>Getränke</h4>${Object.entries(GD.drinkCats).filter(([k]) => S.drinks[k].on).map(([k, d]) => `<div class="mp-item"><span><b>${d.name}</b></span><i></i><b>${num(S.drinks[k].price, 2)} €</b></div>`).join('')}
+      ${S.happy.on ? `<p class="mp-foot">Happy Hour ${S.happy.from}–${S.happy.to}: alle alkoholischen Getränke −${S.happy.disc * 100} %</p>` : ''}
+      <p class="mp-foot">Alle Preise inkl. MwSt.</p>
+      <div class="row gap end"><button class="btn primary" data-act="menu-preview-close">Schließen</button></div></div></div>`;
   }
 
   /* ================= Geräte-Sync ================= */
@@ -849,6 +991,7 @@ const UI = (() => {
   const TABS = { status: tabStatus, hours: tabHours, staff: tabStaff, menu: tabMenu, finance: tabFinance, stock: tabStock, ads: tabAds, upgrades: tabUpgrades };
   function render() {
     const root = document.getElementById('app');
+    applyStyle();
     if (!Engine.S) { patch(root, renderSetup() + syncModal() + toastHtml()); return; }
     const S = Engine.S;
     patch(root, `${renderHeader()}<div class="layout">${renderNav()}<main id="main" class="${S.tutorial && !S.tutorial.done ? 'with-tut' : ''}">${TABS[st.tab]()}</main></div>${tutorialHtml()}${st.syncOpen && !st.ask ? syncModal() : renderModal()}${toastHtml()}`);
@@ -864,7 +1007,7 @@ const UI = (() => {
     if (!el) { if (st.menuOpen && e.type === 'click' && !e.target.closest('.dropdown')) { st.menuOpen = false; render(); } return; }
     const act = el.dataset.act, A = Engine.actions, S = Engine.S;
     const isChange = e.type === 'change';
-    const changeActs = ['hours', 'wage', 'contract', 'overtime', 'dish', 'price', 'drinkprice', 'target', 'auto', 'service', 'offline-toggle', 'set-name',
+    const changeActs = ['smart', 'drink-on', 'drink-price', 'lunch-on', 'lunch-dish', 'lunch-price', 'lunch-from', 'lunch-to', 'happy-on', 'happy-from', 'happy-to', 'happy-disc', 'delivery', 'hours', 'wage', 'contract', 'overtime', 'dish', 'price', 'drinkprice', 'target', 'auto', 'service', 'offline-toggle', 'set-name',
                         'loan-months', 'loan-exact', 'sm-agency', 'b-name', 'b-sauce'];
     const inputActs = ['loan-amount', 'sm-posts', 'sm-budget'];
     if (e.type === 'input') { if (!inputActs.includes(act)) return; }
@@ -891,7 +1034,6 @@ const UI = (() => {
       // Kopf
       case 'menu': st.menuOpen = !st.menuOpen; break;
       case 'export': Main.exportSave(); st.menuOpen = false; break;
-      case 'import': Main.importSave(); st.menuOpen = false; break;
       case 'offline-toggle': S.offlineOn = el.checked; break;
       case 'newgame': ask('Wirklich ein neues Spiel starten? Der aktuelle Spielstand wird gelöscht.', () => Main.reset(), 'Neues Spiel'); st.menuOpen = false; break;
       case 'newgame-force': Main.reset(); break;
@@ -903,14 +1045,17 @@ const UI = (() => {
         if (el.type !== 'checkbox' && !/^\d\d:\d\d$/.test(v)) break;
         A.setHours(d, { [f]: v });
         const h = S.hours[d];
-        if (h.open && U.hm(h.to || '00:00') % 1440 !== 0 && U.hm(h.to) <= U.hm(h.from)) toast('„Bis“ muss nach „Von“ liegen (spätestens 00:00).', true);
+        if (h.open && U.hm(h.to || '00:00') % 1440 !== 0 && U.hm(h.to) <= U.hm(h.from)) {
+          if (U.hm(h.to) <= 6 * 60) toast(`${U.dayNames[d]}: geöffnet über Mitternacht bis ${h.to} Uhr.`);
+          else toast('„Bis“ muss nach „Von“ liegen – über Mitternacht geht es bis höchstens 06:00.', true);
+        }
         break;
       }
       case 'close-today': A.closeToday(S.closedDay !== U.dkey(S.time)); break;
       // Personal
       case 'hire': { const sel = document.getElementById('ap-' + el.dataset.id); A.hire(el.dataset.id, sel ? sel.value : 'vollzeit'); toast('Neue Person eingestellt.'); break; }
       case 'fire': { const s = S.staff.find(x => x.id === el.dataset.id);
-        if (s) ask(`${s.name} wirklich kündigen? Es fallen 2 Wochen Lohn an und das Team ist kurz verunsichert.`, () => A.fire(s.id), 'Kündigen'); break; }
+        if (s) ask(`${s.name} wirklich kündigen? Es fallen ${I.inProbation(s) ? '2 Wochen (Probezeit)' : '4 Wochen'} Lohn an und das Team ist kurz verunsichert.`, () => A.fire(s.id), 'Kündigen'); break; }
       case 'wage': A.setWage(el.dataset.id, parseFloat(el.value.replace(',', '.')) || GD.minWage); break;
       case 'contract': A.setContract(el.dataset.id, el.value); break;
       case 'bonus': A.bonus(el.dataset.id); toast('Prämie ausgezahlt – Motivation steigt.'); break;
@@ -956,7 +1101,24 @@ const UI = (() => {
         if (res.ok) { inp.value = ''; toast(`Bestellt – Ankunft ${relDay(res.arrive)}.`); } else toast(res.msg, true);
         break;
       }
-      case 'drinkprice': A.setDrinkPrice(parseFloat(el.value.replace(',', '.')) || S.drinkPrice); break;
+      case 'drink-on': A.setDrink(el.dataset.k, { on: el.checked }); break;
+      case 'drink-price': A.setDrink(el.dataset.k, { price: parseFloat(el.value.replace(',', '.')) }); break;
+      case 'drinks-exp': A.drinksToExpected(); toast('Getränkepreise angepasst.'); break;
+      case 'lunch-on': r(A.setLunch({ on: el.checked }), el.checked ? 'Mittagstisch aktiv (Mo–Fr).' : ''); break;
+      case 'lunch-dish': A.setLunch({ id: el.value || null }); break;
+      case 'lunch-price': A.setLunch({ price: parseFloat(el.value.replace(',', '.')) || S.lunch.price }); break;
+      case 'lunch-from': case 'lunch-to': if (/^\d\d:\d\d$/.test(el.value)) A.setLunch({ [act === 'lunch-from' ? 'from' : 'to']: el.value }); break;
+      case 'happy-on': A.setHappy({ on: el.checked }); break;
+      case 'happy-from': case 'happy-to': if (/^\d\d:\d\d$/.test(el.value)) A.setHappy({ [act === 'happy-from' ? 'from' : 'to']: el.value }); break;
+      case 'happy-disc': A.setHappy({ disc: +el.value }); break;
+      case 'supplier': A.setSupplier(el.dataset.k); toast(`Lieferant gewechselt: ${GD.suppliers[el.dataset.k].name}`); break;
+      case 'delivery': A.setDelivery(el.checked); break;
+      case 'res-policy': A.setResPolicy(el.dataset.k); break;
+      case 'vacation': r(A.vacation(el.dataset.id), 'Urlaub eingetragen – ab morgen eine Woche.'); break;
+      case 'decor': { const k = el.dataset.k; if (S.decor !== k) ask(`Restaurant im Stil „${GD.decor[k].name}“ umgestalten? Kosten: ${eur(I.decorCost(), 0)}.`, () => r(A.setDecor(k), 'Umgestaltung abgeschlossen!'), 'Umgestalten'); break; }
+      case 'goals-all': st.allGoals = !st.allGoals; break;
+      case 'year-ok': A.yearSeen(); break;
+      case 'style-light': A.setStyle({ light: el.dataset.k === '1' }); break;
       // Lager
       case 'order': case 'express': {
         const inp = document.getElementById('oq-' + el.dataset.k);
@@ -968,11 +1130,11 @@ const UI = (() => {
       }
       case 'target': A.setTarget(el.dataset.k, parseFloat(el.value) || 0); break;
       case 'auto': A.setAuto(el.checked); break;
+      case 'smart': A.setSmart(el.checked); break;
       case 'recommend': A.applyRecommended(); toast('Zielmengen neu berechnet.'); break;
       case 'discard': { const k = el.dataset.k; ask(`Gesamten Bestand „${GD.products[k].name}“ entsorgen?`, () => A.discard(k), 'Entsorgen'); break; }
       // Ausbau
       case 'upgrade': r(A.buyUpgrade(el.dataset.k), 'Ausbau abgeschlossen!'); break;
-      case 'campaign': r(A.campaign(el.dataset.k), 'Kampagne gestartet.'); break;
       case 'service': A.service(el.dataset.k, el.checked); break;
       // Finanzen
       case 'loan': r(A.loan(st.loan.amount, st.loan.months), 'Kredit ausgezahlt.'); break;
@@ -1011,8 +1173,21 @@ const UI = (() => {
       case 'import-paste': { const ta = document.getElementById('import-text'); if (ta && Main.importText(ta.value)) st.importOpen = false; break; }
       case 'import-file': Main.importSave(); st.importOpen = false; break;
       // Modale
-      case 'decide': Events.resolve(S, el.dataset.id, el.dataset.k, Engine.api); break;
+      case 'decide': Events.resolve(S, el.dataset.id, el.dataset.k, Engine.api); if (!S.pending.length) st.inbox = false; break;
       case 'close-offline': st.offline = null; break;
+      case 'snooze': A.snooze(el.dataset.id); st.inbox = false; toast('Später – die Glocke 🔔 oben erinnert dich.'); break;
+      case 'inbox': if (S.pending.length) st.inbox = true; else toast('Keine offenen Entscheidungen.'); st.menuOpen = false; break;
+      case 'report-ok': if (S.report) S.report.seen = true; break;
+      case 'price-exp': A.priceToExpected(el.dataset.id); break;
+      case 'price-all': ask('Alle Preise auf die Gästeerwartung setzen? Eigene Preisanpassungen gehen dabei verloren.', () => A.allPricesToExpected(), 'Anpassen'); break;
+      case 'menu-preview': st.menuPreview = true; break;
+      case 'menu-preview-close': st.menuPreview = false; break;
+      case 'refill': { const res = A.refill(el.dataset.k); if (res.ok) toast(`${amt(el.dataset.k, res.qty)} ${GD.products[el.dataset.k].name} bestellt – Ankunft ${relDay(res.arrive)}.`); else toast(res.msg, true); break; }
+      case 'table-mix': A.setTableMix(el.dataset.k); toast('Tische umgestellt.'); break;
+      case 'style-open': st.styleOpen = true; st.menuOpen = false; break;
+      case 'style-logo': A.setStyle({ logo: el.dataset.k }); break;
+      case 'style-accent': A.setStyle({ accent: el.dataset.k }); break;
+      case 'style-close': { const n = document.getElementById('style-name'); if (n) A.setStyle({ name: n.value }); st.styleOpen = false; break; }
     }
     if (Engine.S && e.type !== 'input') Main.save();
     render();
@@ -1024,6 +1199,8 @@ const UI = (() => {
     root.addEventListener('change', handle);
     root.addEventListener('input', handle);
     root.addEventListener('keydown', e => {
+      if ((e.key === 'Enter' || e.key === ' ') && e.target.getAttribute && e.target.getAttribute('role') === 'button') { e.preventDefault(); handle({ type: 'click', target: e.target }); return; }
+      if (e.key === 'Escape') { if (st.ask) st.ask = null; else if (st.styleOpen) st.styleOpen = false; else if (st.menuPreview) st.menuPreview = false; else if (st.inbox) st.inbox = false; else if (st.menuOpen) st.menuOpen = false; else return; render(); return; }
       if (e.key === 'Enter' && e.target.id === 'sync-code') { e.preventDefault(); handle({ type: 'click', target: root.querySelector('[data-act="sync-join"]') }); return; }
       if (e.key === 'Enter' && e.target.id === 'setup-name') { e.preventDefault(); handle({ type: 'click', target: root.querySelector('[data-act="setup-next"]') }); }
     });

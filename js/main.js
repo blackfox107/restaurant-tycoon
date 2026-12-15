@@ -5,7 +5,7 @@
 
 const Main = (() => {
   const KEY = 'restaurantTycoon.save.v1';
-  let lastReal = Date.now(), lastSave = 0;
+  let lastReal = Date.now(), lastSave = 0, lastRender = 0;
   let lastPush = 0, pushing = false, pulling = false;
   const PUSH_EVERY = 30 * 1000; // Online-Abgleich alle 30 Sekunden
 
@@ -169,7 +169,8 @@ const Main = (() => {
     const now = Date.now();
     const S = Engine.S;
     if (S && !S.over) syncClock(30); // immer Echtzeit, gekoppelt an die echte Uhr
-    UI.render();
+    // Oberfläche einmal pro Sekunde auffrischen (nach Klicks sofort) – schont Akku und Eingaben
+    if (document.visibilityState === 'visible' && now - lastRender >= 1000) { lastRender = now; UI.render(); }
     if (S && now - lastSave > 10000) save();
     // Nur das Gerät, auf dem gerade gespielt wird, lädt hoch
     if (S && Cloud.on && document.visibilityState === 'visible' && now - lastPush > PUSH_EVERY) cloudPush();
