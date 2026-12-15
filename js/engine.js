@@ -742,20 +742,21 @@ const Engine = (() => {
   function rateGroup(g, angry) {
     let score;
     const sg = GD.segments[g.seg] || GD.segments.paare;
+    const pat = 0.5 + 0.5 * sg.patience, bud = 0.5 + 0.5 * sg.budget;   // Gästetypen wirken abgeschwächt
     if (angry) score = U.rnd(0, 12);
     else {
       const foods = g.qs.length ? g.qs.reduce((a, b) => a + b, 0) / g.qs.length : 0;
       const wait = g.orderWait + g.foodWait;
-      const waitScore = U.clamp(100 - Math.max(0, wait - 18 * sg.patience) * 2.6, 0, 100);
+      const waitScore = U.clamp(100 - Math.max(0, wait - 18 * pat) * 2.6, 0, 100);
       let exp = 0, act = 0;
       for (const it of g.items) { exp += it.exp; act += it.price; }
       exp += g.dExp || 0; act += g.dRev || 0;
-      const ratio = act > 0 ? exp * sg.budget / act : 1;
+      const ratio = act > 0 ? exp * bud / act : 1;
       const priceScore = U.clamp(70 + (ratio - 1) * 150, 0, 100);
       const amb = g.delivery ? 70 : ambienceScore();
       const svc = g.delivery ? 70 : g.service;
       score = 0.38 * foods + 0.27 * waitScore + 0.15 * svc + 0.12 * priceScore + 0.08 * amb;
-      score -= (g.stockout / g.size) * 30 + ((g.dietMiss || 0) / g.size) * 35 + (g.noDrinks / g.size) * 8;
+      score -= (g.stockout / g.size) * 30 + ((g.dietMiss || 0) / g.size) * 15 + (g.noDrinks / g.size) * 8;
       if (S.type === 'fine' && !g.delivery) { const lv = up('ambiente') + (S.decor === 'elegant' ? 1 : 0); if (lv < 2) score -= 8 - lv * 4; }
       score = score / (diff().guestStrict * typ().strict) + U.rnd(-4, 4);
     }
@@ -897,7 +898,7 @@ const Engine = (() => {
     processReservations(t);
     for (const g of S.groups.slice()) {
       const dt = (S.time - g.stT) / MIN;
-      const pat = (GD.segments[g.seg] || {}).patience || 1;
+      const pat = 0.5 + 0.5 * ((GD.segments[g.seg] || {}).patience || 1);
       switch (g.state) {
         case 'wait': {
           if (assignTable(g)) seatGroup(g);
