@@ -17,6 +17,22 @@ const Main = (() => {
   }
   function hasSave() { try { return !!localStorage.getItem(KEY); } catch (e) { return false; } }
 
+  /** Spieluhr an die echte Uhr koppeln: holt jeden Rückstand nach, egal wodurch er entstand
+      (Handy im Standby, gedrosselter Hintergrund-Tab, Spielstand von einem anderen Gerät). */
+  function syncClock(summaryFrom) {
+    const S = Engine.S; if (!S || S.over) return;
+    const lag = Date.now() - (S.time + (S.acc || 0));
+    if (lag <= 0) return;
+    if (lag <= 10 * 60 * 1000 || S.offlineOn === false) {
+      Engine.advance(Math.min(lag, 10 * 60 * 1000));
+    } else {
+      const res = Engine.catchUp(lag);
+      S.acc = Math.max(0, Math.min(Date.now() - S.time, 60 * 1000));
+      if (res && summaryFrom != null && res.minutes >= summaryFrom) UI.st.offline = res;
+    }
+    lastReal = Date.now();
+  }
+
   function applyLoaded(S) {
     Engine.S = S;
     if (S.flags && S.flags.mw27) GD.minWage = 14.60;
@@ -25,11 +41,7 @@ const Main = (() => {
     for (const p of S.pending) if (!p.deadline) p.deadline = S.time + 3 * U.HOUR;
     Marketing.ensure(S);
     Engine.migrate();
-    lastReal = Date.now();
-    if (S.offlineOn !== false && !S.over) {
-      const res = Engine.catchUp(Date.now() - (S.savedAt || Date.now()));
-      if (res && res.minutes >= 5) UI.st.offline = res;
-    }
+    syncClock(5);
     save();
   }
   function loadGame() {
@@ -155,10 +167,8 @@ const Main = (() => {
 
   function loop() {
     const now = Date.now();
-    const dt = Math.min(now - lastReal, 10 * 60 * 1000);
-    lastReal = now;
     const S = Engine.S;
-    if (S && !S.over) Engine.advance(dt); // immer Echtzeit
+    if (S && !S.over) syncClock(30); // immer Echtzeit, gekoppelt an die echte Uhr
     UI.render();
     if (S && now - lastSave > 10000) save();
     // Nur das Gerät, auf dem gerade gespielt wird, lädt hoch
@@ -173,15 +183,7 @@ const Main = (() => {
     cloudPull(); // beim Start nachsehen, ob auf einem anderen Gerät weitergespielt wurde
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'hidden') { save(); lastPush = 0; cloudPush(true); }
-      else if (Engine.S && Engine.S.offlineOn !== false) {
-        // Nach langer Inaktivität im Hintergrund die fehlende Zeit in Echtzeit nachholen
-        const gap = Date.now() - lastReal;
-        if (gap > 60 * 1000) {
-          const res = Engine.catchUp(gap);
-          lastReal = Date.now();
-          if (res && res.minutes >= 30) UI.st.offline = res;
-        }
-      }
+      else if (Engine.S) syncClock(30); // nach dem Aufwecken die fehlende Zeit nachholen
       if (document.visibilityState === 'visible') cloudPull();
     });
     window.addEventListener('beforeunload', save);
