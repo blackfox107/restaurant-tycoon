@@ -22,8 +22,10 @@ GD.productCats = {
   obst:    { name: 'Obst', icon: '🍎' },
   fleisch: { name: 'Fleisch & Fisch', icon: '🥩' },
   milch:   { name: 'Milchprodukte', icon: '🧀' },
-  special: { name: 'Specials', icon: '💎' },
-  trocken: { name: 'Getreide, Brot & Vorrat', icon: '🍚' }
+  pflanzlich: { name: 'Pflanzlich & Vegan', icon: '🌱' },
+  trocken: { name: 'Getreide, Brot & Vorrat', icon: '🍚' },
+  feinkost: { name: 'Feinkost & Nüsse', icon: '🫙' },
+  special: { name: 'Specials', icon: '💎' }
 };
 
 GD.products = {};
@@ -51,7 +53,7 @@ P('spargel',          'Spargel (weiß)',                  '🤍', 'gemuese', 'kg
 P('kuerbis',          'Kürbis (Hokkaido)',               '🎃', 'gemuese', 'kg',   2.40,  30, false, { m: .35, s: .18 },            'veggie',   'gemuese',  15, { season: [8, 9, 10, 11], off: 1.6 });
 P('zwiebeln',         'Zwiebeln',                        '🧅', 'gemuese', 'kg',   1.00,  30, false, { s: .08, x: .04 },            null,       'gemuese',   5);
 P('rotezwiebeln',     'Rote Zwiebeln',                   '🧅', 'gemuese', 'kg',   1.60,  30, false, { x: .03 },                    null,       null,        0);
-P('tofu',             'Tofu (Bio)',                      '⬜', 'gemuese', 'kg',   7.00,  14, true,  { m: .18, s: .1 },             'veggie',   'huelsen',  10);
+P('tofu',             'Tofu (Bio)',                      '⬜', 'pflanzlich', 'kg',   7.00,  14, true,  { m: .18, s: .1 },             'veggie',   'huelsen',  10);
 
 P('aepfel',           'Äpfel',                           '🍎', 'obst',    'kg',   2.20,  30, false, { m: .18, s: .1, x: .05 },     'dessert',  'obst',      8);
 P('birnen',           'Birnen',                          '🍐', 'obst',    'kg',   2.80,  21, false, { m: .18, s: .1 },             'dessert',  'obst',      8);
@@ -149,6 +151,133 @@ P('balsamico',        'Aceto Balsamico di Modena',       '🍶', 'trocken', 'l',
 P('tortilla',         'Tortilla-Fladen',                 '🫓', 'trocken', 'Stk',  0.25,  21, false, { s: 2 },                      null,       'brot',      2, { w: 0.05 });
 P('pizzateig',        'Pizzateigling',                   '🍕', 'trocken', 'Stk',  0.55,   5, true,  { m: 1 },                      'teig',     null,       10, { w: 0.25 });
 
+
+/* ---------- Erweiterung Dezember 2026: weitere Produkte ---------- */
+P('lauch',            'Lauch',                           '🥬', 'gemuese', 'kg',   2.20,  10, true,  { s: .12, x: .04 },            null,       'gemuese',   7);
+P('sellerie',         'Staudensellerie',                 '🥬', 'gemuese', 'kg',   2.40,  10, true,  { s: .1, x: .04 },             null,       'gemuese',   5);
+P('blumenkohl',       'Blumenkohl',                      '🥦', 'gemuese', 'kg',   2.60,   7, true,  { m: .35, s: .15 },            'veggie',   'gemuese',  10);
+P('rosenkohl',        'Rosenkohl',                       '🥬', 'gemuese', 'kg',   4.20,   7, true,  { s: .15 },                    null,       'gemuese',  10, { season: [9, 10, 11, 0, 1], off: 1.5 });
+P('gruenkohl',        'Grünkohl',                        '🥬', 'gemuese', 'kg',   4.50,   5, true,  { s: .18 },                    null,       'gemuese',  25, { season: [10, 11, 0, 1], off: 1.6 });
+P('sauerkraut',       'Sauerkraut',                      '🥬', 'gemuese', 'kg',   1.90,  60, true,  { s: .15, x: .05 },            null,       'gemuese',   8);
+P('rotebete',         'Rote Bete (vorgegart)',           '🟣', 'gemuese', 'kg',   1.80,  30, true,  { m: .25, s: .12, x: .05 },    'veggie',   'salat',     3);
+P('fenchel',          'Fenchel',                         '🌱', 'gemuese', 'kg',   3.40,  10, true,  { s: .13, x: .04 },            null,       'gemuese',   8);
+P('pakchoi',          'Pak Choi',                        '🥬', 'gemuese', 'kg',   5.00,   5, true,  { s: .12, x: .04 },            null,       'gemuese',   4);
+P('erbsen',           'Erbsen (TK)',                     '🫛', 'gemuese', 'kg',   2.60, 180, true,  { s: .12, x: .04 },            null,       'gemuese',   4);
+P('mais',             'Mais (Dose)',                     '🌽', 'gemuese', 'kg',   2.20, 720, false, { s: .12, x: .04 },            null,       'gemuese',   2);
+P('pastinaken',       'Pastinaken',                      '🥕', 'gemuese', 'kg',   3.00,  21, true,  { s: .15 },                    null,       'gemuese',  12, { season: [9, 10, 11, 0, 1, 2], off: 1.4 });
+P('spitzkohl',        'Spitzkohl',                       '🥬', 'gemuese', 'kg',   2.00,  14, true,  { s: .15 },                    null,       'gemuese',   8);
+P('radieschen',       'Radieschen',                      '🔴', 'gemuese', 'kg',   4.00,   7, true,  { s: .08, x: .03 },            null,       'salat',     1);
+P('fruehlingszw',     'Frühlingszwiebeln',               '🌱', 'gemuese', 'kg',   4.50,   7, true,  { x: .02 },                    null,       null,        0);
+P('seitlinge',        'Kräuterseitlinge',                '🍄', 'gemuese', 'kg',  11.00,   6, true,  { m: .25, s: .12, x: .04 },    'veggie',   'gemuese',   8);
+P('shiitake',         'Shiitake',                        '🍄', 'gemuese', 'kg',  16.00,   6, true,  { s: .1, x: .03 },             null,       'gemuese',   6);
+P('roesti',           'Rösti (TK)',                      '🥔', 'gemuese', 'kg',   3.20, 180, true,  { s: .18 },                    null,       'kartoffel', 7);
+P('kroketten',        'Kroketten (TK)',                  '🥔', 'gemuese', 'kg',   3.00, 180, true,  { s: .18 },                    null,       'kartoffel', 6);
+P('wedges',           'Kartoffel-Wedges (TK)',           '🥔', 'gemuese', 'kg',   2.60, 180, true,  { s: .2 },                     null,       'kartoffel', 6);
+P('skpommes',         'Süßkartoffel-Pommes (TK)',        '🍠', 'gemuese', 'kg',   4.20, 180, true,  { s: .2 },                     null,       'kartoffel', 6);
+P('pueree',           'Kartoffelpüree (frisch)',         '🥔', 'gemuese', 'kg',   3.40,   7, true,  { s: .22 },                    null,       'kartoffel', 3, { animal: true });
+
+P('limetten',         'Limetten',                        '🍋', 'obst',    'kg',   4.50,  21, false, { x: .02 },                    null,       null,        0);
+P('kirschen',         'Kirschen',                        '🍒', 'obst',    'kg',   9.00,   4, true,  { m: .15, s: .1, x: .04 },     'dessert',  'obst',      2, { season: [5, 6], off: 1.8 });
+P('pfirsiche',        'Pfirsiche',                       '🍑', 'obst',    'kg',   3.20,   5, false, { m: .18, s: .1 },             'dessert',  'obst',      4, { season: [6, 7, 8], off: 1.5 });
+P('pflaumen',         'Pflaumen / Zwetschgen',           '🟣', 'obst',    'kg',   2.80,   7, false, { m: .18, s: .1 },             'dessert',  'obst',      6, { season: [7, 8, 9], off: 1.5 });
+P('trauben',          'Weintrauben',                     '🍇', 'obst',    'kg',   4.00,   7, true,  { s: .1, x: .04 },             null,       'obst',      1);
+P('kiwi',             'Kiwi',                            '🥝', 'obst',    'kg',   3.50,  14, false, { s: .1, x: .04 },             null,       'obst',      1);
+P('granatapfel',      'Granatapfel',                     '🔴', 'obst',    'kg',   5.00,  21, false, { x: .03 },                    null,       null,        0);
+P('feigen',           'Feigen',                          '🟤', 'obst',    'kg',  12.00,   5, true,  { m: .15, s: .08, x: .04 },    'dessert',  'obst',      3, { season: [7, 8, 9], off: 1.5 });
+P('rhabarber',        'Rhabarber',                       '🌱', 'obst',    'kg',   4.50,   7, true,  { m: .15, s: .1 },             'dessert',  'obst',     10, { season: [3, 4, 5], off: 2.0 });
+P('passionsfrucht',   'Passionsfrucht',                  '🟣', 'obst',    'kg',  14.00,  10, false, { x: .03 },                    null,       null,        0);
+P('melone',           'Wassermelone',                    '🍉', 'obst',    'kg',   1.40,  10, false, { m: .25, s: .15 },            'dessert',  'obst',      2, { season: [5, 6, 7], off: 1.6 });
+
+P('kalbsschnitzel',   'Kalbsschnitzel (Oberschale)',     '🥩', 'fleisch', 'kg',  32.00,   4, true,  { m: .18 },                    'rind',     null,       10);
+P('kalbsbaeckchen',   'Kalbsbäckchen',                   '🍖', 'fleisch', 'kg',  22.00,   4, true,  { m: .22 },                    'rind',     null,       15);
+P('tafelspitz',       'Tafelspitz',                      '🥩', 'fleisch', 'kg',  21.00,   6, true,  { m: .22 },                    'rind',     null,       14);
+P('leberkaese',       'Leberkäse',                       '🍖', 'fleisch', 'kg',   8.00,   7, true,  { m: .2 },                     'schwein',  null,        8);
+P('weisswurst',       'Weißwurst',                       '🌭', 'fleisch', 'kg',  10.00,   6, true,  { m: .18 },                    'schwein',  null,        6);
+P('chorizo',          'Chorizo',                         '🌭', 'fleisch', 'kg',  15.00,  30, true,  { m: .08, x: .03 },            'schwein',  null,        2);
+P('pulledpork',       'Pulled Pork (vorgegart)',         '🐖', 'fleisch', 'kg',  13.00,  10, true,  { m: .18 },                    'schwein',  null,        6);
+P('haxe',             'Schweinshaxe',                    '🍖', 'fleisch', 'kg',   5.50,   6, true,  { m: .6 },                     'schwein',  null,       15);
+P('kasseler',         'Kasseler',                        '🥓', 'fleisch', 'kg',   9.50,  10, true,  { m: .2 },                     'schwein',  null,       10);
+P('gyros',            'Gyrosfleisch (gewürzt)',          '🥙', 'fleisch', 'kg',   9.00,   4, true,  { m: .2 },                     'schwein',  null,        9);
+P('parmaschinken',    'Parmaschinken',                   '🍖', 'fleisch', 'kg',  26.00,  30, true,  { m: .06, x: .03 },            'schwein',  null,        1);
+P('chickenwings',     'Hähnchenflügel',                  '🍗', 'fleisch', 'kg',   4.50,   4, true,  { m: .35 },                    'gefluegel', null,      14);
+P('maishaehnchen',    'Maishähnchenbrust',               '🍗', 'fleisch', 'kg',  15.00,   4, true,  { m: .18 },                    'gefluegel', null,      12);
+P('doener',           'Dönerfleisch (Kalb/Pute)',        '🥙', 'fleisch', 'kg',  10.50,   4, true,  { m: .18 },                    'gefluegel', null,       6);
+P('gaensekeule',      'Gänsekeule',                      '🦢', 'fleisch', 'kg',  18.00,   5, true,  { m: .35 },                    'gefluegel', null,      18, { season: [9, 10, 11], off: 1.4 });
+P('wachteln',         'Wachteln',                        '🐦', 'fleisch', 'kg',  30.00,   3, true,  { m: .25 },                    'gefluegel', null,      14);
+P('kaninchen',        'Kaninchenkeule',                  '🐇', 'fleisch', 'kg',  19.00,   4, true,  { m: .3 },                     'wild',     null,       15);
+P('rehkeule',         'Rehkeule',                        '🦌', 'fleisch', 'kg',  34.00,   6, true,  { m: .2 },                     'wild',     null,       16, { season: [8, 9, 10, 11, 0], off: 1.3 });
+P('wildschwein',      'Wildschwein (Gulasch)',           '🐗', 'fleisch', 'kg',  18.00,   5, true,  { m: .22 },                    'wild',     null,       12);
+P('lammkeule',        'Lammkeule',                       '🐑', 'fleisch', 'kg',  19.00,   6, true,  { m: .22 },                    'lamm',     null,       15);
+P('merguez',          'Merguez',                         '🌭', 'fleisch', 'kg',  13.00,   8, true,  { m: .18 },                    'lamm',     null,        8);
+P('dorade',           'Dorade (ganz)',                   '🐟', 'fleisch', 'kg',  16.00,   2, true,  { m: .35 },                    'fisch',    null,       13);
+P('wolfsbarsch',      'Wolfsbarsch / Loup de Mer',       '🐟', 'fleisch', 'kg',  22.00,   2, true,  { m: .3 },                     'fisch',    null,       13);
+P('seelachs',         'Seelachsfilet (TK)',              '🐟', 'fleisch', 'kg',  11.00, 180, true,  { m: .17 },                    'fisch',    null,       10);
+P('backfisch',        'Backfisch (paniert, TK)',         '🐟', 'fleisch', 'kg',  10.00, 180, true,  { m: .18 },                    'fisch',    null,        7);
+P('matjes',           'Matjesfilet',                     '🐟', 'fleisch', 'kg',  18.00,  14, true,  { m: .12 },                    'fisch',    null,        1);
+P('sardellen',        'Sardellen',                       '🐟', 'fleisch', 'kg',  30.00,  90, true,  { x: .01 },                    null,       null,        0);
+P('riesengarnelen',   'Riesengarnelen (Black Tiger, TK)', '🦐', 'fleisch', 'kg', 32.00, 120, true,  { m: .15, x: .05 },            'meeres',   null,        8);
+P('oktopus',          'Oktopus (vorgegart)',             '🐙', 'fleisch', 'kg',  28.00,   5, true,  { m: .15 },                    'meeres',   null,        8);
+
+P('ricotta',          'Ricotta',                         '⚪', 'milch',   'kg',   7.50,  10, true,  { m: .12, x: .04 },            'veggie',   null,        3);
+P('bufala',           'Büffelmozzarella',                '⚪', 'milch',   'kg',  16.00,  10, true,  { m: .12, x: .06 },            'veggie',   null,        3);
+P('gorgonzola',       'Gorgonzola',                      '🧀', 'milch',   'kg',  13.00,  30, true,  { x: .03 },                    null,       null,        0);
+P('brie',             'Brie / Camembert',                '🧀', 'milch',   'kg',  12.00,  21, true,  { m: .1, x: .04 },             'veggie',   null,        6);
+P('pecorino',         'Pecorino',                        '🧀', 'milch',   'kg',  19.00,  60, true,  { x: .02 },                    null,       null,        0);
+P('emmentaler',       'Emmentaler',                      '🧀', 'milch',   'kg',  10.00,  45, true,  { x: .04 },                    null,       null,        0);
+P('paneer',           'Paneer',                          '⬜', 'milch',   'kg',  12.00,  14, true,  { m: .15 },                    'veggie',   null,        8);
+P('cremefraiche',     'Crème fraîche',                   '🥛', 'milch',   'kg',   5.20,  21, true,  { x: .03 },                    null,       null,        0);
+P('schmand',          'Schmand / Sauerrahm',             '🥛', 'milch',   'kg',   3.50,  14, true,  { x: .03 },                    null,       null,        0);
+P('milch',            'Vollmilch',                       '🥛', 'milch',   'l',    1.10,  10, true,  { x: .05 },                    null,       null,        0);
+P('schokoeis',        'Schokoladeneis',                  '🍫', 'milch',   'l',    6.50, 180, true,  { m: .15, s: .08 },            'dessert',  'suess',     2);
+P('pudding',          'Vanillepudding',                  '🍮', 'milch',   'kg',   2.80,  14, true,  { m: .15, s: .08 },            'dessert',  'suess',     2);
+
+P('seitan',           'Seitan',                          '🟫', 'pflanzlich', 'kg', 14.00, 21, true,  { m: .15 },                    'veggie',   null,        8);
+P('tempeh',           'Tempeh',                          '🟫', 'pflanzlich', 'kg', 16.00, 21, true,  { m: .15 },                    'veggie',   null,        8);
+P('vegpatty',         'Veggie-Patty (Erbsenprotein, TK)', '🍔', 'pflanzlich', 'Stk', 1.35, 180, true, { m: 1 },                     'veggie',   null,        7, { w: 0.12 });
+P('falafel',          'Falafel (TK)',                    '🧆', 'pflanzlich', 'kg',  7.50, 180, true,  { m: .18, x: .06 },           'veggie',   null,        6);
+P('vegnuggets',       'Vegane Nuggets (TK)',             '🍗', 'pflanzlich', 'kg', 11.00, 180, true,  { m: .18 },                   'veggie',   null,        6);
+P('jackfruit',        'Jackfruit (Dose)',                '🥫', 'pflanzlich', 'kg',  7.00, 720, false, { m: .18 },                   'veggie',   null,       10);
+P('edamame',          'Edamame (TK)',                    '🫛', 'pflanzlich', 'kg',  6.00, 180, true,  { s: .1, x: .04 },            null,       'huelsen',   4);
+P('hummus',           'Hummus',                          '🫘', 'pflanzlich', 'kg',  6.50,  14, true,  { m: .12, s: .08, x: .04 },   'veggie',   'huelsen',   1);
+P('kokosmilch',       'Kokosmilch',                      '🥥', 'pflanzlich', 'l',   3.20, 720, false, { x: .06 },                   null,       null,        0);
+P('haferdrink',       'Haferdrink',                      '🥛', 'pflanzlich', 'l',   1.60, 120, false, { x: .05 },                   null,       null,        0);
+P('pflanzsahne',      'Pflanzliche Kochsahne',           '🥛', 'pflanzlich', 'l',   3.50,  60, true,  { x: .03 },                   null,       null,        0);
+P('vegkaese',         'Veganer Reibekäse',               '🧀', 'pflanzlich', 'kg', 12.00,  60, true,  { x: .03 },                   null,       null,        0);
+
+P('penne',            'Penne',                           '🍝', 'trocken', 'kg',   1.90, 365, false, { m: .12, s: .08 },            'pasta',    'nudel',    11);
+P('lasagne',          'Lasagneplatten',                  '🟨', 'trocken', 'kg',   2.80, 365, false, { m: .1 },                     'pasta',    null,       35);
+P('ravioli',          'Ravioli (Ricotta-Spinat, frisch)', '🥟', 'trocken', 'kg',  9.00,  10, true,  { m: .18 },                    'pasta',    'nudel',     5, { animal: true });
+P('reisnudeln',       'Reisnudeln',                      '🍜', 'trocken', 'kg',   3.60, 365, false, { m: .12, s: .1 },             'pasta',    'nudel',     5);
+P('udon',             'Udon-Nudeln',                     '🍜', 'trocken', 'kg',   4.50, 120, false, { m: .15, s: .12 },            'pasta',    'nudel',     4);
+P('glasnudeln',       'Glasnudeln',                      '🍜', 'trocken', 'kg',   6.00, 365, false, { s: .06 },                    null,       'nudel',     4);
+P('quinoa',           'Quinoa',                          '🌾', 'trocken', 'kg',   6.00, 365, false, { m: .08, s: .07 },            'veggie',   'reis',     15);
+P('polenta',          'Polenta',                         '🟡', 'trocken', 'kg',   2.40, 365, false, { s: .08 },                    null,       'reis',     10);
+P('wildreis',         'Wildreis-Mischung',               '🍚', 'trocken', 'kg',   5.50, 365, false, { s: .08 },                    null,       'reis',     25);
+P('kidney',           'Kidneybohnen',                    '🫘', 'trocken', 'kg',   2.40, 720, false, { m: .1, s: .08, x: .04 },     'veggie',   'huelsen',   5);
+P('weissebohnen',     'Weiße Bohnen',                    '🫘', 'trocken', 'kg',   2.40, 720, false, { m: .1, s: .08 },             'veggie',   'huelsen',   5);
+P('pita',             'Pita-Brot',                       '🫓', 'trocken', 'Stk',  0.35,   7, false, { s: 1 },                      null,       'brot',      2, { w: 0.08 });
+P('naan',             'Naan-Brot',                       '🫓', 'trocken', 'Stk',  0.55,  14, true,  { s: 1 },                      null,       'brot',      3, { w: 0.1, animal: true });
+P('brezel',           'Laugenbrezel',                    '🥨', 'trocken', 'Stk',  0.40,   2, false, { s: 1 },                      null,       'brot',      1, { w: 0.09 });
+P('blaetterteig',     'Blätterteig (TK)',                '🥐', 'trocken', 'kg',   3.80, 180, true,  { m: .12, s: .08 },            'teig',     'brot',     15, { animal: true });
+P('crepeteig',        'Crêpe-/Pfannkuchenteig',          '🥞', 'trocken', 'kg',   2.50,   5, true,  { m: .15 },                    'dessert',  null,        6, { animal: true });
+P('brownie',          'Brownie (TK)',                    '🟫', 'trocken', 'kg',   9.00, 180, true,  { m: .1 },                     'dessert',  null,        2, { animal: true });
+P('panko',            'Panko / Paniermehl',              '🍞', 'trocken', 'kg',   4.00, 365, false, { x: .03 },                    null,       null,        0);
+P('nori',             'Nori-Algenblätter',               '🟩', 'trocken', 'kg',  60.00, 365, false, { x: .003 },                   null,       null,        0);
+
+P('oliven',           'Oliven (Kalamata)',               '🫒', 'feinkost', 'kg',  9.00,  60, true,  { x: .03 },                    null,       null,        0);
+P('kapern',           'Kapern',                          '🟢', 'feinkost', 'kg', 14.00, 180, false, { x: .008 },                   null,       null,        0);
+P('trockentomaten',   'Getrocknete Tomaten',             '🍅', 'feinkost', 'kg', 13.00, 180, false, { x: .02 },                    null,       null,        0);
+P('antipasti',        'Antipasti-Gemüse (gegrillt)',     '🫑', 'feinkost', 'kg', 11.00,  21, true,  { m: .12, s: .1, x: .05 },     'veggie',   'gemuese',   1);
+P('pinienkerne',      'Pinienkerne',                     '🌰', 'feinkost', 'kg', 45.00, 180, false, { x: .008 },                   null,       null,        0);
+P('walnuesse',        'Walnüsse',                        '🌰', 'feinkost', 'kg', 12.00, 180, false, { x: .015 },                   null,       null,        0);
+P('mandeln',          'Mandeln (gehobelt)',              '🌰', 'feinkost', 'kg', 11.00, 180, false, { x: .01 },                    null,       null,        0);
+P('cashews',          'Cashewkerne',                     '🥜', 'feinkost', 'kg', 14.00, 180, false, { x: .015 },                   null,       null,        0);
+P('erdnuesse',        'Erdnüsse (geröstet)',             '🥜', 'feinkost', 'kg',  6.00, 180, false, { x: .015 },                   null,       null,        0);
+P('sesam',            'Sesam',                           '⚪', 'feinkost', 'kg',  6.00, 365, false, { x: .005 },                   null,       null,        0);
+P('kokosraspeln',     'Kokosraspeln',                    '🥥', 'feinkost', 'kg',  5.00, 365, false, { x: .01 },                    null,       null,        0);
+P('kuvertuere',       'Kuvertüre (Zartbitter)',          '🍫', 'feinkost', 'kg', 12.00, 365, false, { m: .06, x: .02 },            'dessert',  null,        4);
+P('croutons',         'Croûtons',                        '🍞', 'feinkost', 'kg',  7.00,  90, false, { x: .02 },                    null,       null,        0);
+
 // Getränke laufen separat (nicht im Rezept-Katalog). „getraenke“ = Altbestand aus früheren Versionen.
 GD.products.getraenke = { id: 'getraenke', name: 'Getränke (gemischt, Altbestand)', icon: '🥤', cat: 'drinks', unit: 'Getränk', price: 0.95, shelf: 365, cool: false, w: 0.4, por: {}, legacy: true };
 
@@ -177,7 +306,7 @@ for (const k in GD.drinkCats) {
 
 /* ---------- Ernährung: was ist Fleisch/Fisch, was ist tierisch? ---------- */
 GD.meatTags = ['rind', 'schwein', 'gefluegel', 'lamm', 'wild', 'fisch', 'meeres'];
-for (const k of ['kaviar', 'forellenkaviar', 'wagyu', 'hummer', 'jakobsmuscheln', 'austern', 'iberico']) GD.products[k].meat = true;
+for (const k of ['kaviar', 'forellenkaviar', 'wagyu', 'hummer', 'jakobsmuscheln', 'austern', 'iberico', 'sardellen']) GD.products[k].meat = true;
 for (const k of ['tagliatelle', 'spaetzle', 'knoedel', 'burgerbun', 'vanilleeis']) GD.products[k].animal = true;
 GD.isMeat = p => !!p && (p.cat === 'fleisch' || p.meat || GD.meatTags.includes(p.tag));
 GD.isAnimal = p => !!p && (GD.isMeat(p) || p.cat === 'milch' || p.animal);
@@ -226,6 +355,187 @@ GD.tagNames = { rind: 'Rind', schwein: 'Schwein', gefluegel: 'Geflügel', lamm: 
                 veggie: 'Vegetarisch', pasta: 'Pasta & Getreide', teig: 'Teig/Pizza', dessert: 'Süßspeise' };
 GD.kindNames = { kartoffel: 'Kartoffel', gemuese: 'Gemüse', salat: 'Salat', brot: 'Brot', nudel: 'Nudeln', reis: 'Reis/Getreide',
                  huelsen: 'Hülsenfrüchte', obst: 'Obst', suess: 'Süßes' };
+
+
+/* ---------- Weitere Saucen (Erweiterung Dezember 2026) ---------- */
+Object.assign(GD.sauces, {
+  gorgonzola:  { animal: true, name: 'Gorgonzola-Sauce',            icon: '🧀', cost: 0.65, fits: ['pasta', 'veggie', 'rind', 'gefluegel'] },
+  bolognese:   { meat: true, name: 'Bolognese (Ragù)',               icon: '🍝', cost: 0.95, fits: ['pasta', 'veggie', 'teig'] },
+  satay:       { name: 'Erdnuss-Satay',                 icon: '🥜', cost: 0.50, fits: ['gefluegel', 'veggie', 'schwein', 'meeres', 'pasta'] },
+  sweetchili:  { name: 'Sweet-Chili',                   icon: '🌶️', cost: 0.30, fits: ['gefluegel', 'meeres', 'veggie', 'fisch', 'schwein'] },
+  salsa:       { name: 'Salsa picante',                 icon: '🫑', cost: 0.35, fits: ['rind', 'gefluegel', 'veggie', 'schwein', 'fisch'] },
+  tahini:      { name: 'Tahini-Zitrone',                icon: '🫘', cost: 0.45, fits: ['veggie', 'lamm', 'gefluegel', 'fisch'] },
+  ponzu:       { name: 'Ponzu',                         icon: '🍋', cost: 0.40, fits: ['fisch', 'meeres', 'gefluegel', 'veggie', 'rind', 'pasta'] },
+  wasabimayo:  { animal: true, name: 'Wasabi-Mayonnaise',             icon: '🟢', cost: 0.30, fits: ['fisch', 'meeres', 'gefluegel', 'veggie'] },
+  kraeuterbutter: { animal: true, name: 'Kräuterbutter',             icon: '🧈', cost: 0.30, fits: ['rind', 'lamm', 'fisch', 'schwein', 'meeres', 'gefluegel'] },
+  karamell:    { animal: true, name: 'Salzkaramell',                  icon: '🍯', cost: 0.45, fits: ['dessert'], sweet: true },
+  ohne:        { name: 'Ohne Sauce',                    icon: '⭕', cost: 0, fits: [], none: true }
+});
+
+/* =========================================================
+   Geschmacksprofil – 7 Geschmacksrichtungen
+   Werte: 0 = nicht vorhanden · 1–1.5 dezent · 2–3 mittel ·
+   3–4.5 kräftig · ab 4.5 sehr kräftig
+   def: Standard-Gewürz für die Schnellregler (dd: im Dessert)
+   ========================================================= */
+GD.tastes = {
+  salzig: { name: 'Salz',         icon: '🧂', def: 'meersalz' },
+  scharf: { name: 'Schärfe',      icon: '🌶️', def: 'chili' },
+  suess:  { name: 'Süße',         icon: '🍯', def: 'zucker' },
+  sauer:  { name: 'Säure',        icon: '🍋', def: 'zitronensaft' },
+  umami:  { name: 'Umami',        icon: '🍄', def: 'sojasauce' },
+  aroma:  { name: 'Kräuter & Gewürze', icon: '🌿', def: 'kraeutermix', dd: 'zimt' },
+  rauch:  { name: 'Rauch & Röstaroma', icon: '🔥', def: 'rauchpaprika' }
+};
+// Grundwürzung aus dem Vorrat (Salz, Pfeffer, Öl) ist in jedem Gericht enthalten
+GD.baseTaste = { savory: { salzig: 1, aroma: 0.5 }, sweet: { suess: 0.5 } };
+
+GD.sauceTaste = {
+  jus: { umami: 1.5, salzig: .5 }, rahm: { umami: .5 }, pfeffer: { scharf: 1, aroma: .5 }, jaeger: { umami: 1 },
+  hollandaise: { sauer: .5 }, bearnaise: { sauer: .5, aroma: 1 }, tomate: { sauer: .5, suess: .5, umami: .5 },
+  pesto: { aroma: 1.5, salzig: .5, umami: .5 }, mayo: { sauer: .3 }, weisswein: { sauer: .5 },
+  curry: { scharf: 1, aroma: 1.5, suess: .5 }, teriyaki: { salzig: 1, suess: 1, umami: 1 }, suesssauer: { suess: 2, sauer: 1.5 },
+  bbq: { suess: 1.5, rauch: 1, sauer: .5 }, tzatziki: { sauer: .5, aroma: 1 }, chimichurri: { aroma: 1.5, sauer: .5, scharf: .5 },
+  senf: { scharf: .5, sauer: .5, aroma: .5 }, vanille: { suess: 2, aroma: .5 }, schoko: { suess: 2 }, beeren: { suess: 1.5, sauer: .5 },
+  gorgonzola: { salzig: 1, umami: 1 }, bolognese: { umami: 1.5, suess: .3 }, satay: { suess: .5, umami: 1, scharf: .5 },
+  sweetchili: { suess: 1.5, scharf: 1 }, salsa: { scharf: 1.5, sauer: .5 }, tahini: { aroma: .5, umami: .5, sauer: .5 },
+  ponzu: { sauer: 1, salzig: 1, umami: .5 }, wasabimayo: { scharf: 1 }, kraeuterbutter: { aroma: 1, salzig: .5 },
+  karamell: { suess: 2.5, salzig: .5 }, ohne: {}
+};
+for (const k in GD.sauces) GD.sauces[k].taste = GD.sauceTaste[k] || {};
+
+// Eigengeschmack einzelner Produkte (pro normaler Portion)
+GD.productTaste = {
+  speck: { salzig: 1, rauch: 1 }, kochschinken: { salzig: .5 }, salami: { salzig: 1, scharf: .3 }, iberico: { salzig: 1, umami: 1 },
+  parmaschinken: { salzig: 1, umami: .5 }, chorizo: { scharf: 1, rauch: 1, salzig: .5 }, kasseler: { rauch: 1, salzig: .5 },
+  pulledpork: { rauch: 1, suess: .5 }, gyros: { aroma: 1 }, doener: { aroma: 1 }, merguez: { scharf: 1, aroma: 1 },
+  raeucherlachs: { rauch: 1, salzig: 1 }, matjes: { salzig: 1 }, sardellen: { salzig: 2, umami: 2 }, thunfischdose: { salzig: .3 },
+  parmesan: { umami: 1, salzig: .5 }, pecorino: { salzig: 1, umami: 1 }, gorgonzola: { salzig: 1, umami: 1 }, feta: { salzig: 1 },
+  halloumi: { salzig: 1 }, bergkaese: { umami: .5 }, cheddar: { umami: .5 }, oliven: { salzig: 1 }, kapern: { salzig: .5, sauer: .5 },
+  trockentomaten: { umami: 1, suess: .3 }, sauerkraut: { sauer: 1.5 }, rotebete: { suess: .5 }, mais: { suess: .5 }, erbsen: { suess: .3 },
+  zitronen: { sauer: 1 }, limetten: { sauer: 1 }, rhabarber: { sauer: 1.5 }, passionsfrucht: { sauer: 1, suess: .5 }, granatapfel: { sauer: .5, suess: .5 },
+  ananas: { suess: 1, sauer: .5 }, mango: { suess: 1 }, kokosmilch: { suess: .5 }, balsamico: { sauer: .5, suess: .5 },
+  shiitake: { umami: 1 }, champignons: { umami: .5 }, seitlinge: { umami: .5 }, wintertrueffel: { umami: 1, aroma: 1 },
+  sommertrueffel: { umami: .5, aroma: .5 }, albatrueffel: { umami: 1, aroma: 1.5 }, morcheln: { umami: 1 }, kaviar: { salzig: 1, umami: 1 },
+  forellenkaviar: { salzig: 1 }, nori: { umami: .5, salzig: .3 }, sesam: { rauch: .3 }, erdnuesse: { salzig: .5 }, kuvertuere: { suess: 1 },
+  fruehlingszw: { aroma: .5 }, rucola: { scharf: .3 }, radieschen: { scharf: .3 }, safran: { aroma: 1 }
+};
+
+/* =========================================================
+   Gewürzregal – kommt aus dem Grundvorrat (kein Lagerplatz,
+   Kosten werden pro Portion verbucht).
+   cost: € pro Portion auf Stufe 1 · t: Geschmack pro Stufe ·
+   Stufen: 1 dezent · 2 normal · 3 kräftig
+   ========================================================= */
+GD.spiceGroups = {
+  salz:     { name: 'Salz',            icon: '🧂' },
+  schaerfe: { name: 'Pfeffer & Schärfe', icon: '🌶️' },
+  suesse:   { name: 'Süße',            icon: '🍯' },
+  saeure:   { name: 'Säure',           icon: '🍋' },
+  umami:    { name: 'Umami & Würze',   icon: '🍄' },
+  kraeuter: { name: 'Frische Kräuter', icon: '🌿' },
+  gewuerze: { name: 'Gewürze',         icon: '🫙' },
+  rauch:    { name: 'Rauch',           icon: '🔥' }
+};
+GD.spices = {};
+function SP(id, name, icon, group, cost, t, extra) { GD.spices[id] = Object.assign({ id, name, icon, group, cost, t }, extra || {}); }
+SP('meersalz',      'Meersalz',                   '🧂', 'salz',     0.005, { salzig: 1 });
+SP('fleurdesel',    'Fleur de Sel',               '✨', 'salz',     0.04,  { salzig: 1 }, { fine: true });
+SP('kraeutersalz',  'Kräutersalz',                '🌿', 'salz',     0.01,  { salzig: 1, aroma: .5 });
+SP('trueffelsalz',  'Trüffelsalz',                '⚫', 'salz',     0.22,  { salzig: 1, umami: .5, aroma: .5 }, { prestige: 1 });
+SP('pfeffer',       'Schwarzer Pfeffer (frisch)', '⚫', 'schaerfe', 0.01,  { scharf: .5, aroma: .5 });
+SP('chili',         'Chiliflocken',               '🌶️', 'schaerfe', 0.01,  { scharf: 1 });
+SP('cayenne',       'Cayennepfeffer',             '🔴', 'schaerfe', 0.015, { scharf: 1.5 });
+SP('jalapeno',      'Jalapeños',                  '🫑', 'schaerfe', 0.06,  { scharf: 1, sauer: .5 });
+SP('sriracha',      'Sriracha',                   '🧴', 'schaerfe', 0.04,  { scharf: 1, suess: .3, sauer: .3 });
+SP('harissa',       'Harissa',                    '🟥', 'schaerfe', 0.05,  { scharf: 1, aroma: .5 });
+SP('gochujang',     'Gochujang',                  '🟥', 'schaerfe', 0.06,  { scharf: 1, suess: .5, umami: .5 });
+SP('szechuan',      'Szechuanpfeffer',            '🟤', 'schaerfe', 0.04,  { scharf: 1, aroma: .5 });
+SP('wasabi',        'Wasabi',                     '🟢', 'schaerfe', 0.08,  { scharf: 1.5 });
+SP('habanero',      'Habanero-Sauce',             '🔥', 'schaerfe', 0.05,  { scharf: 2.5 });
+SP('zucker',        'Zucker',                     '🍬', 'suesse',   0.01,  { suess: 1 });
+SP('honig',         'Honig',                      '🍯', 'suesse',   0.05,  { suess: 1, aroma: .3 }, { animal: true });
+SP('ahornsirup',    'Ahornsirup',                 '🍁', 'suesse',   0.08,  { suess: 1, aroma: .3 });
+SP('vanilleschote', 'Vanilleschote',              '🌼', 'suesse',   0.35,  { suess: .5, aroma: 1 }, { prestige: 1 });
+SP('zitronensaft',  'Zitronensaft',               '🍋', 'saeure',   0.02,  { sauer: 1 });
+SP('limettensaft',  'Limettensaft',               '🍈', 'saeure',   0.03,  { sauer: 1, aroma: .3 });
+SP('essig',         'Weißweinessig',              '🍶', 'saeure',   0.01,  { sauer: 1 });
+SP('balsamicocreme','Balsamico-Creme',            '🟤', 'saeure',   0.05,  { sauer: .5, suess: .5 });
+SP('tamarinde',     'Tamarinde',                  '🟫', 'saeure',   0.05,  { sauer: 1, suess: .3 });
+SP('sojasauce',     'Sojasauce',                  '🥢', 'umami',    0.02,  { salzig: 1, umami: 1 });
+SP('fischsauce',    'Fischsauce',                 '🐟', 'umami',    0.03,  { salzig: 1, umami: 1.5 }, { meat: true });
+SP('miso',          'Miso-Paste',                 '🟫', 'umami',    0.05,  { salzig: .5, umami: 1.5 });
+SP('worcester',     'Worcestershiresauce',        '🍶', 'umami',    0.02,  { umami: 1, sauer: .3, salzig: .5 }, { meat: true });
+SP('hefeflocken',   'Hefeflocken',                '🟡', 'umami',    0.04,  { umami: 1, salzig: .3 });
+SP('trueffeloel',   'Trüffelöl',                  '🫒', 'umami',    0.12,  { umami: .5, aroma: 1 }, { prestige: 1 });
+SP('petersilie',    'Petersilie',                 '🌿', 'kraeuter', 0.04,  { aroma: 1 });
+SP('basilikum',     'Basilikum',                  '🌿', 'kraeuter', 0.06,  { aroma: 1 });
+SP('koriander',     'Koriandergrün',              '🌿', 'kraeuter', 0.05,  { aroma: 1 });
+SP('schnittlauch',  'Schnittlauch',               '🌱', 'kraeuter', 0.04,  { aroma: 1 });
+SP('dill',          'Dill',                       '🌿', 'kraeuter', 0.04,  { aroma: 1 });
+SP('minze',         'Minze',                      '🌱', 'kraeuter', 0.05,  { aroma: 1 });
+SP('rosmarin',      'Rosmarin',                   '🌿', 'kraeuter', 0.03,  { aroma: 1 });
+SP('thymian',       'Thymian',                    '🌿', 'kraeuter', 0.03,  { aroma: 1 });
+SP('oregano',       'Oregano',                    '🌿', 'kraeuter', 0.02,  { aroma: 1 });
+SP('kraeutermix',   'Kräuter der Provence',       '🌿', 'kraeuter', 0.02,  { aroma: 1 });
+SP('knoblauch',     'Knoblauch',                  '🧄', 'gewuerze', 0.02,  { aroma: 1 });
+SP('ingwer',        'Ingwer',                     '🫚', 'gewuerze', 0.03,  { aroma: .7, scharf: .3 });
+SP('currypulver',   'Currypulver',                '🟡', 'gewuerze', 0.02,  { aroma: 1, scharf: .5 });
+SP('garam',         'Garam Masala',               '🟤', 'gewuerze', 0.03,  { aroma: 1, scharf: .3 });
+SP('kreuzkuemmel',  'Kreuzkümmel',                '🟤', 'gewuerze', 0.02,  { aroma: 1 });
+SP('kuemmel',       'Kümmel',                     '🟤', 'gewuerze', 0.01,  { aroma: 1 });
+SP('kurkuma',       'Kurkuma',                    '🟠', 'gewuerze', 0.02,  { aroma: .5 });
+SP('paprikaedel',   'Paprika edelsüß',            '🔴', 'gewuerze', 0.01,  { aroma: .5, suess: .2 });
+SP('zimt',          'Zimt',                       '🟤', 'gewuerze', 0.02,  { aroma: 1, suess: .3 });
+SP('muskat',        'Muskatnuss',                 '🟤', 'gewuerze', 0.02,  { aroma: .7 });
+SP('lorbeer',       'Lorbeer & Wacholder',        '🍃', 'gewuerze', 0.02,  { aroma: 1 });
+SP('fuenfgewuerz',  'Fünf-Gewürze-Pulver',        '⭐', 'gewuerze', 0.03,  { aroma: 1, suess: .2 });
+SP('zaatar',        'Za’atar',                    '🌿', 'gewuerze', 0.04,  { aroma: 1, sauer: .3 });
+SP('sumach',        'Sumach',                     '🟥', 'gewuerze', 0.04,  { sauer: .7, aroma: .3 });
+SP('raselhanout',   'Ras el Hanout',              '🟠', 'gewuerze', 0.04,  { aroma: 1, scharf: .3 });
+SP('rauchpaprika',  'Rauchpaprika',               '🔥', 'rauch',    0.02,  { rauch: 1, aroma: .3 });
+SP('rauchsalz',     'Rauchsalz',                  '🧂', 'rauch',    0.03,  { rauch: 1, salzig: 1 });
+SP('chipotle',      'Chipotle',                   '🌶️', 'rauch',    0.04,  { rauch: 1, scharf: 1 });
+GD.spiceLevels = { 1: 'dezent', 2: 'normal', 3: 'kräftig' };
+GD.maxSpices = 8;
+
+/* =========================================================
+   Zubereitung (Garmethode) für den Hauptbestandteil
+   time: Faktor auf die Garzeit · cost: € pro Portion (Energie, Öl)
+   fits: passende Hauptbestandteil-Arten ('*' = alle) · bad: ungeeignet
+   price: Faktor auf die Gästeerwartung · themes: typisch für
+   ========================================================= */
+GD.methods = {
+  standard:   { name: 'Klassisch',            icon: '🍳', desc: 'Wie es zur Zutat passt – die übliche Zubereitung.', time: 1, cost: 0, fits: ['*'] },
+  braten:     { name: 'In der Pfanne gebraten', icon: '🍳', desc: 'Kräftige Röstaromen, schnell gemacht.', time: 1, cost: .06, taste: { umami: .5 }, fits: ['rind', 'schwein', 'gefluegel', 'lamm', 'wild', 'fisch', 'meeres', 'veggie', 'pasta'], bad: ['dessert'] },
+  grillen:    { name: 'Gegrillt',              icon: '🔥', desc: 'Rauchig-würzig vom Grill – typisch für BBQ, Griechisch, Türkisch.', time: 1.05, cost: .1, taste: { rauch: 1 }, fits: ['rind', 'schwein', 'gefluegel', 'lamm', 'wild', 'fisch', 'meeres', 'veggie'], bad: ['pasta', 'dessert'], themes: ['amerikanisch', 'griechisch', 'tuerkisch', 'mexikanisch'] },
+  schmoren:   { name: 'Geschmort',             icon: '🍲', desc: 'Lange und zart gegart – ideal für Schmorstücke.', time: 1.6, cost: .15, taste: { umami: 1 }, fits: ['rind', 'schwein', 'lamm', 'wild', 'gefluegel', 'veggie'], bad: ['fisch', 'meeres', 'dessert', 'teig'], themes: ['deutsch', 'franzoesisch'] },
+  frittieren: { name: 'Frittiert',             icon: '🍟', desc: 'Knusprig ausgebacken – beliebt, aber nicht für Feinschmecker.', time: .85, cost: .18, taste: { salzig: .5 }, fits: ['gefluegel', 'fisch', 'meeres', 'veggie', 'schwein', 'dessert'], bad: ['rind', 'wild', 'pasta'], themes: ['fastfood', 'amerikanisch', 'japanisch'] },
+  wok:        { name: 'Im Wok',                icon: '🥢', desc: 'Scharf angebraten unter Rühren – schnell und knackig.', time: .8, cost: .08, taste: { umami: .3 }, fits: ['gefluegel', 'rind', 'schwein', 'veggie', 'meeres', 'pasta'], bad: ['dessert', 'teig', 'wild'], themes: ['chinesisch', 'japanisch'] },
+  daempfen:   { name: 'Gedämpft / gedünstet',  icon: '♨️', desc: 'Schonend und leicht – perfekt für Fisch und Gemüse.', time: .9, cost: .03, fits: ['fisch', 'meeres', 'veggie', 'gefluegel', 'pasta'], bad: ['rind', 'lamm', 'wild', 'teig'], themes: ['chinesisch', 'japanisch'] },
+  ofen:       { name: 'Im Ofen gegart',        icon: '🔲', desc: 'Gebacken oder überbacken – gleichmäßig und saftig.', time: 1.3, cost: .12, fits: ['*'] },
+  sousvide:   { name: 'Sous-vide',             icon: '🌡️', desc: 'Vakuumgegart auf den Punkt – gehobene Küche.', time: 1.4, cost: .2, prestige: 1, price: 1.04, fits: ['rind', 'schwein', 'gefluegel', 'lamm', 'wild', 'fisch', 'meeres'], bad: ['pasta', 'teig', 'dessert'], themes: ['franzoesisch'] },
+  raeuchern:  { name: 'Geräuchert',            icon: '💨', desc: 'Über Buchenholz geräuchert – intensives Raucharoma.', time: 1.5, cost: .15, taste: { rauch: 2 }, fits: ['fisch', 'schwein', 'rind', 'gefluegel', 'veggie'], bad: ['dessert', 'pasta', 'teig'], themes: ['amerikanisch', 'deutsch'] },
+  flambieren: { name: 'Flambiert',             icon: '🎇', desc: 'Am Tisch mit Spirituose flambiert – Show-Effekt.', time: 1.1, cost: .35, prestige: 1, price: 1.05, taste: { suess: .3 }, fits: ['dessert', 'rind', 'meeres'], bad: ['pasta', 'teig'], themes: ['franzoesisch'] },
+  roh:        { name: 'Roh / kalt angerichtet', icon: '🥗', desc: 'Ohne Garen – für Sashimi, Tatar, Salate und kalte Desserts.', time: .4, cost: 0, fits: ['veggie', 'dessert'], themes: ['japanisch', 'kalt'] }
+};
+// Was man roh servieren darf
+GD.rawOk = ['thunfisch', 'lachs', 'raeucherlachs', 'matjes', 'austern', 'rinderfilet', 'wagyu', 'rinderhuefte', 'kochschinken', 'salami', 'parmaschinken', 'thunfischdose'];
+
+/* ---------- Anrichtung / Präsentation ---------- */
+GD.platings = {
+  standard: { name: 'Klassisch auf dem Teller', icon: '🍽️', desc: 'Ordentlich angerichtet, passt überall.', time: 0, cost: 0, price: 1 },
+  rustikal: { name: 'Rustikal (Brett/Pfanne)',  icon: '🪵', desc: 'Auf Holzbrett oder in der Pfanne serviert – gemütlich.', time: .5, cost: 0, price: 1.01, fits: ['restaurant', 'bistro', 'imbiss'], bad: ['fine'] },
+  modern:   { name: 'Modern (Fine-Dining-Teller)', icon: '🎨', desc: 'Kunstvoll mit Pinzette angerichtet – kostet Zeit, beeindruckt Gourmets.', time: 3, cost: .1, price: 1.1, prestige: 1, fits: ['fine', 'restaurant'], bad: ['fastfood', 'imbiss', 'kalt'] },
+  bowl:     { name: 'Bowl',                     icon: '🥣', desc: 'Alles in einer Schale – modern und beliebt bei Jüngeren.', time: .5, cost: .05, price: 1.02, fits: ['bistro', 'kalt', 'fastfood', 'imbiss'], bad: ['fine'] },
+  sharing:  { name: 'Zum Teilen (Platte)',      icon: '🫕', desc: 'Auf einer großen Platte für die Tischmitte.', time: 1, cost: 0, price: 1.02, fits: ['restaurant', 'bistro'], bad: ['fastfood', 'kalt'] },
+  togo:     { name: 'To-go-Verpackung',         icon: '🥡', desc: 'In der Box zum Mitnehmen – schnell, aber am Tisch wenig edel.', time: -.5, cost: .25, price: .97, fits: ['fastfood', 'kalt', 'imbiss'], bad: ['fine', 'restaurant'] }
+};
+
+/* ---------- Portionsgrößen ---------- */
+GD.sizes = { S: { name: 'Klein', mul: .75 }, M: { name: 'Normal', mul: 1 }, L: { name: 'Groß', mul: 1.3 } };
+GD.amountSteps = [0.5, 0.75, 1, 1.25, 1.5, 2];
+GD.maxExtras = 5;
 
 /* ---------- Küchenrichtungen: typische Saucen & Startrezepte ----------
    Rezept: [Name, Kategorie (H/V/D), Hauptbestandteil, Beilage, Sauce, [Extras]] */
@@ -316,6 +626,25 @@ GD.themes = {
     ['Caprese-Salat', 'V', 'mozzarella', 'tomaten', 'pesto', ['balsamico', 'olivenoel']],
     ['Joghurt mit Beeren', 'D', 'joghurt', 'heidelbeeren', 'beeren', []]] }
 };
+
+
+/* Typische Gewürze und Schärfe-Toleranz der Küchenrichtungen (0 = mild … 5 = sehr scharf) */
+Object.assign(GD.themes.italienisch,  { heat: 2, spices: ['basilikum', 'oregano', 'knoblauch', 'rosmarin', 'pfeffer', 'chili', 'balsamicocreme', 'trueffelsalz', 'trueffeloel'] });
+Object.assign(GD.themes.deutsch,      { heat: 1, spices: ['pfeffer', 'muskat', 'petersilie', 'schnittlauch', 'dill', 'lorbeer', 'kuemmel', 'paprikaedel'] });
+Object.assign(GD.themes.chinesisch,   { heat: 4, spices: ['sojasauce', 'ingwer', 'knoblauch', 'fuenfgewuerz', 'szechuan', 'chili', 'essig'] });
+Object.assign(GD.themes.japanisch,    { heat: 2, spices: ['sojasauce', 'wasabi', 'ingwer', 'miso', 'limettensaft', 'gochujang'] });
+Object.assign(GD.themes.indisch,      { heat: 5, spices: ['currypulver', 'garam', 'kreuzkuemmel', 'kurkuma', 'ingwer', 'knoblauch', 'koriander', 'chili', 'cayenne', 'minze'] });
+Object.assign(GD.themes.mexikanisch,  { heat: 5, spices: ['chili', 'jalapeno', 'chipotle', 'kreuzkuemmel', 'koriander', 'limettensaft', 'habanero', 'oregano'] });
+Object.assign(GD.themes.griechisch,   { heat: 1, spices: ['oregano', 'zitronensaft', 'knoblauch', 'dill', 'minze', 'thymian'] });
+Object.assign(GD.themes.tuerkisch,    { heat: 3, spices: ['sumach', 'kreuzkuemmel', 'minze', 'knoblauch', 'chili', 'paprikaedel', 'petersilie', 'zaatar'] });
+Object.assign(GD.themes.amerikanisch, { heat: 3, spices: ['rauchpaprika', 'rauchsalz', 'chipotle', 'pfeffer', 'ahornsirup', 'sriracha', 'worcester'] });
+Object.assign(GD.themes.franzoesisch, { heat: 1, spices: ['kraeutermix', 'thymian', 'schnittlauch', 'fleurdesel', 'pfeffer', 'trueffeloel', 'vanilleschote', 'rosmarin'] });
+Object.assign(GD.themes.fastfood,     { heat: 2, spices: ['meersalz', 'pfeffer', 'paprikaedel', 'sriracha', 'rauchpaprika'] });
+Object.assign(GD.themes.kalt,         { heat: 1, spices: ['pfeffer', 'schnittlauch', 'dill', 'basilikum', 'zitronensaft', 'kraeutersalz'] });
+// neue Saucen als typisch eintragen
+for (const [t, list] of Object.entries({ italienisch: ['gorgonzola', 'bolognese'], chinesisch: ['sweetchili'], japanisch: ['ponzu', 'wasabimayo'],
+  mexikanisch: ['salsa'], tuerkisch: ['tahini'], franzoesisch: ['kraeuterbutter'], amerikanisch: ['kraeuterbutter'], fastfood: ['sweetchili'] }))
+  GD.themes[t].sauces.push(...list);
 
 /* =========================================================
    Betriebsarten – bestimmen Ablauf, Preise und Gästeverhalten

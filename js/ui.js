@@ -409,30 +409,143 @@ const UI = (() => {
     const [cls, lab] = h >= 80 ? ['green', 'harmonisch'] : h >= 60 ? ['', 'stimmig'] : h >= 40 ? ['warn', 'gewagt'] : ['red', 'passt nicht'];
     return `<span class="pill ${cls}" title="Stimmigkeit ${Math.round(h)}/100">${lab} · ${Math.round(h)}</span>`;
   }
-  const SLOT_NAMES = { main: 'Hauptbestandteil', side: 'Beilage', extra: 'Extra / Topping' };
-  const SLOT_POR = { main: 'm', side: 's', extra: 'x' };
-  function emptyBuilder() { return { id: null, name: '', cat: 'H', main: null, side: null, sauce: null, extras: [], slot: 'main' }; }
+  const SLOT_NAMES = { main: 'Hauptbestandteil', side: 'Beilage', side2: '2. Beilage', extra: 'Extra / Topping' };
+  const SLOT_POR = { main: 'm', side: 's', side2: 's', extra: 'x' };
+  function emptyBuilder() { return { id: null, name: '', cat: 'H', size: 'M', main: null, side: null, side2: null, sauce: null, extras: [], mul: {}, method: 'standard', plating: 'standard', spices: {}, slot: 'main' }; }
   if (!st.builder) st.builder = emptyBuilder();
-  st.catTab = st.catTab || 'fleisch';
+  st.catTab = st.catTab || 'alle';
+  st.bmod = st.bmod || 'komp';
+  st.catQ = st.catQ || '';
+  st.catF = st.catF || {};
+  st.catSort = st.catSort || 'name';
+  st.spGroup = st.spGroup || 'alle';
+  st.menuQ = st.menuQ || '';
 
-  function recipeLine(r) {
-    const P = GD.products;
-    return `${P[r.main].icon} ${esc(P[r.main].name)} · ${P[r.side].icon} ${esc(P[r.side].name)} · ${GD.sauces[r.sauce].icon} ${esc(GD.sauces[r.sauce].name)}${(r.extras || []).length ? ' · + ' + r.extras.map(e => P[e].icon + ' ' + esc(P[e].name)).join(', ') : ''}`;
+  /* ---------- Suche: Groß/Klein, Umlaute und Akzente egal ---------- */
+  const norm = v => String(v).toLowerCase().replace(/ß/g, 'ss').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ae/g, 'a').replace(/oe/g, 'o').replace(/ue/g, 'u');
+  const matchQ = (hay, q) => { const h = norm(hay); return norm(q).split(/\s+/).filter(Boolean).every(w => h.includes(w)); };
+  function prodHay(p) {
+    const w = [p.name, (GD.productCats[p.cat] || {}).name, GD.tagNames[p.tag], GD.kindNames[p.kind], p.unit === 'Stk' ? 'stück' : ''];
+    if (!GD.isMeat(p)) w.push('vegetarisch veggie'); if (!GD.isAnimal(p)) w.push('vegan');
+    if (p.season) w.push('saison saisonal'); if (p.prestige) w.push('luxus premium');
+    if (/TK/.test(p.name)) w.push('tiefkühl tiefkuhl'); if (p.por.m) w.push('hauptbestandteil'); if (p.por.s) w.push('beilage'); if (p.por.x) w.push('extra topping');
+    for (const k in GD.productTaste[p.id] || {}) w.push(GD.tastes[k].name, k);
+    return w.filter(Boolean).join(' ');
+  }
+  function spiceHay(x) {
+    const w = [x.name, 'gewürz würzen', GD.spiceGroups[x.group].name];
+    for (const k in x.t) w.push(GD.tastes[k].name, k);
+    if (x.animal) w.push('tierisch'); else if (!x.meat) w.push('vegan');
+    return w.join(' ');
   }
 
+  /* ---------- Beschreibung eines Rezepts ---------- */
+  function recipeLine(r, plain) {
+    const P = GD.products, e2 = plain ? (v => esc(v)) : (v => esc(v));
+    const ic = k => plain ? '' : P[k].icon + ' ';
+    const parts = [`${ic(r.main)}${e2(P[r.main].name)}`, `${ic(r.side)}${e2(P[r.side].name)}`];
+    if (r.side2 && P[r.side2]) parts.push(`${ic(r.side2)}${e2(P[r.side2].name)}`);
+    const sa = GD.sauces[r.sauce] || GD.sauces.ohne;
+    parts.push(`${plain ? '' : sa.icon + ' '}${esc(sa.name)}`);
+    let out = parts.join(' · ');
+    if ((r.extras || []).length) out += ' · + ' + r.extras.map(e => ic(e) + e2(P[e].name)).join(', ');
+    const sp = Object.keys(r.spices || {}).filter(k => GD.spices[k]);
+    if (sp.length) out += ` · ${plain ? 'gewürzt mit' : '🧂'} ${sp.map(k => esc(GD.spices[k].name)).join(', ')}`;
+    if (!plain) {
+      const tags = [];
+      if (r.method && r.method !== 'standard' && GD.methods[r.method]) tags.push(GD.methods[r.method].icon + ' ' + GD.methods[r.method].name);
+      if (r.plating && r.plating !== 'standard' && GD.platings[r.plating]) tags.push(GD.platings[r.plating].icon + ' ' + GD.platings[r.plating].name);
+      if (r.size && r.size !== 'M') tags.push(GD.sizes[r.size].name + 'e Portion');
+      if (tags.length) out += ' · ' + tags.join(' · ');
+    }
+    return out;
+  }
+  function tasteSummary(t) {
+    const W = { salzig: 'salzig', scharf: 'scharf', suess: 'süß', sauer: 'säuerlich', umami: 'herzhaft', aroma: 'würzig', rauch: 'rauchig' };
+    const l = Object.keys(W).filter(k => t[k] >= 1.5 && !(k === 'salzig' && t[k] < 2.5)).sort((a, b) => t[b] - t[a]).slice(0, 4)
+      .map(k => (t[k] >= 4.5 ? 'sehr ' : t[k] >= 3 ? 'kräftig ' : 'leicht ') + W[k]);
+    return l.length ? l.join(', ') : 'mild';
+  }
+
+  /* ---------- Baukasten ---------- */
+  function builderTmp(b) {
+    return { cat: b.cat, size: b.size, main: b.main, side: b.side, side2: b.side2, sauce: b.sauce || 'ohne', extras: b.extras, mul: b.mul, method: b.method, plating: b.plating, spices: b.spices };
+  }
   function builderHtml() {
     const S = Engine.S, b = st.builder, P = GD.products;
     const complete = b.main && b.side && b.sauce;
-    const tmp = { cat: b.cat, main: b.main, side: b.side, sauce: b.sauce || 'jus', extras: b.extras };
-    const f = GD.catFactor[b.cat];
-    const slotRow = (slot, content) => `<div class="slot ${b.slot === slot ? 'active' : ''}" data-act="b-slot" data-k="${slot}">
-        <div class="slabel">${SLOT_NAMES[slot]}</div><div class="scontent">${content}</div></div>`;
-    const chip = (k, slot, q) => `<span class="chip">${P[k].icon} ${esc(P[k].name)} <small>${amt(k, q)} · ${eur(q * I.ingPrice(k))}</small>
-        <button class="x" data-act="b-clear" data-slot="${slot}" data-k="${k}" title="Entfernen">×</button></span>`;
+    const tmp = builderTmp(b);
+    const qOf = (k, role) => { const x = I.recipeParts(tmp).find(y => y.k === k && y.role === role); return x ? x.q : 0; };
     const mainTag = b.main ? P[b.main].tag : null;
-    const sauceOpts = (sweet) => Object.entries(GD.sauces).filter(([, x]) => !!x.sweet === sweet).map(([k, x]) =>
+    const nSp = Object.keys(b.spices).length;
+    const mods = [['komp', '🧩', 'Zutaten', [b.main, b.side, b.side2].filter(Boolean).length + b.extras.length],
+      ['zub', '🔥', 'Zubereitung', b.method !== 'standard' ? 1 : 0], ['wuerz', '🧂', 'Würzung', nSp], ['anr', '🍽️', 'Anrichten', b.plating !== 'standard' ? 1 : 0]];
+
+    const slotRow = (slot, content, opt) => `<div class="slot ${b.slot === slot ? 'active' : ''}" data-act="b-slot" data-k="${slot}">
+        <div class="slabel">${SLOT_NAMES[slot]}${opt ? ' <small>(optional)</small>' : ''}</div><div class="scontent">${content}</div></div>`;
+    const chip = (k, slot) => {
+      const q = qOf(k, slot), m = (b.mul || {})[k] || 1;
+      return `<span class="chip">${P[k].icon} ${esc(P[k].name)} <small>${amt(k, q)} · ${eur(q * I.ingPrice(k))}</small>
+        <span class="amt"><button data-act="b-amt" data-k="${k}" data-d="-1" title="Weniger" ${m <= GD.amountSteps[0] ? 'disabled' : ''}>−</button><b>${Math.round(m * 100)} %</b><button data-act="b-amt" data-k="${k}" data-d="1" title="Mehr" ${m >= GD.amountSteps[GD.amountSteps.length - 1] ? 'disabled' : ''}>+</button></span>
+        <button class="x" data-act="b-clear" data-slot="${slot}" data-k="${k}" title="Entfernen">×</button></span>`;
+    };
+    const empty = '<span class="muted">– aus dem Katalog wählen –</span>';
+    const sauceOpts = (sweet) => Object.entries(GD.sauces).filter(([, x]) => !x.none && !!x.sweet === sweet).map(([k, x]) =>
       `<option value="${k}" ${b.sauce === k ? 'selected' : ''}>${x.icon} ${x.name} (${eur(x.cost)})${mainTag ? (x.fits.includes(mainTag) ? ' ✓' : '') : ''}</option>`).join('');
-    let calc = '<p class="muted small">Wähle Hauptbestandteil, Beilage und Sauce – dann siehst du hier Kosten, Preisvorschlag und Stimmigkeit.</p>';
+
+    let body = '';
+    if (st.bmod === 'komp') {
+      body = `
+      ${slotRow('main', b.main ? chip(b.main, 'main') : empty)}
+      ${slotRow('side', b.side ? chip(b.side, 'side') : empty)}
+      ${slotRow('side2', b.side2 ? chip(b.side2, 'side2') : '<span class="muted small">z. B. Gemüse oder Salat zusätzlich zur Sättigungsbeilage</span>', true)}
+      <div class="slot"><div class="slabel">Sauce</div><div class="scontent"><select data-act="b-sauce"><option value="" ${b.sauce ? '' : 'selected'}>– Sauce wählen (${Object.keys(GD.sauces).length - 1}) –</option>
+        <option value="ohne" ${b.sauce === 'ohne' ? 'selected' : ''}>⭕ Ohne Sauce</option>
+        <optgroup label="Herzhaft">${sauceOpts(false)}</optgroup><optgroup label="Süß">${sauceOpts(true)}</optgroup></select>
+        ${mainTag ? '<small>✓ = passt zum gewählten Hauptbestandteil</small>' : ''}</div></div>
+      ${slotRow('extra', (b.extras.length ? b.extras.map(e => chip(e, 'extra')).join('') : '') + (b.extras.length < GD.maxExtras ? `<span class="muted small">optional, bis zu ${GD.maxExtras} (z. B. Trüffel, Parmesan, Nüsse)</span>` : ''), true)}
+      <p class="muted small">Mit <b>− / +</b> an jeder Zutat änderst du die Menge (50–200 %). Klicke einen Platz an und wähle rechts im Katalog ein Produkt.</p>`;
+    } else if (st.bmod === 'zub') {
+      const m = b.main && P[b.main];
+      body = `<p class="muted small">Wie wird ${m ? `<b>${esc(m.name)}</b>` : 'der Hauptbestandteil'} gegart? Das verändert Geschmack, Zubereitungszeit und Kosten.</p>
+      <div class="mgrid">${Object.entries(GD.methods).map(([k, x]) => {
+        let fit = '';
+        if (m && k !== 'standard') {
+          if (k === 'roh') fit = (GD.rawOk.includes(b.main) || m.tag === 'veggie' || m.tag === 'dessert' || (m.t || 0) <= 2) ? '<span class="pill green">✓ passt</span>' : '<span class="pill red">✗ ungeeignet</span>';
+          else fit = (x.bad || []).includes(m.tag) ? '<span class="pill red">✗ ungeeignet</span>' : (x.fits.includes('*') || x.fits.includes(m.tag)) ? '<span class="pill green">✓ passt</span>' : '';
+        }
+        const typ2 = (x.themes || []).includes(S.theme) ? '<span class="pill warn">typisch</span>' : '';
+        return `<button class="choice mc ${b.method === k ? 'sel' : ''}" data-act="b-method" data-k="${k}"><b>${x.icon} ${x.name}</b><small>${x.desc}</small>
+          <span class="mt">${x.time !== 1 ? `Zeit ×${num(x.time, 2)}` : 'Zeit normal'}${x.cost ? ` · +${eur(x.cost)}` : ''}${x.price ? ` · Preis +${Math.round((x.price - 1) * 100)} %` : ''}</span><span>${fit} ${typ2}</span></button>`;
+      }).join('')}</div>`;
+    } else if (st.bmod === 'wuerz') {
+      const t = I.tasteProfile(tmp), sweet = b.cat === 'D' || (b.main && P[b.main].tag === 'dessert');
+      const th = I.theme();
+      const rows = Object.entries(GD.tastes).map(([k, x]) => {
+        const v = t[k] || 0;
+        return `<div class="trow"><span class="tl">${x.icon} ${x.name}</span><div class="tbar ${k}"><span style="width:${U.clamp(v / 8 * 100, 0, 100).toFixed(0)}%"></span></div>
+          <span class="tw">${I.tasteWord(v)}</span><button class="btn sm" data-act="b-taste" data-k="${k}" data-d="-1" aria-label="${x.name} weniger">−</button><button class="btn sm" data-act="b-taste" data-k="${k}" data-d="1" aria-label="${x.name} mehr">+</button></div>`;
+      }).join('');
+      const chosen = Object.keys(b.spices).filter(k => GD.spices[k]).map(k => { const x = GD.spices[k], l = b.spices[k];
+        return `<span class="chip">${x.icon} ${esc(x.name)} <span class="lvl">${[1, 2, 3].map(n => `<button class="${l === n ? 'on' : ''}" data-act="b-splvl" data-k="${k}" data-l="${n}" title="${GD.spiceLevels[n]}">${GD.spiceLevels[n]}</button>`).join('')}</span>
+          <button class="x" data-act="b-spdel" data-k="${k}" title="Entfernen">×</button></span>`; }).join('');
+      const typical = (th.spices || []).filter(k => !b.spices[k]).map(k => `<button class="btn xs" data-act="b-spice" data-k="${k}">+ ${GD.spices[k].icon} ${esc(GD.spices[k].name)}</button>`).join(' ');
+      body = `<p class="muted small">Schnellregler: <b>+</b> gibt das passende Gewürz dazu (z. B. Chili für Schärfe, Zucker zum Süßen, Salz), <b>−</b> nimmt es zurück. Die Grundwürzung (Salz, Pfeffer, Öl) ist immer dabei. ${sweet ? 'Bei Desserts zählt vor allem die Süße.' : `Schärfe-Toleranz deiner Gäste (${esc(th.name)}): ${['mild', 'mild', 'leicht scharf', 'mittel', 'scharf', 'sehr scharf'][th.heat ?? 2]}.`}</p>
+      <div class="taste">${rows}</div>
+      <h4 class="sub">Gewürze im Gericht <small class="muted">(${Object.keys(b.spices).length}/${GD.maxSpices})</small></h4>
+      <div>${chosen || '<span class="muted small">Noch keine – nutze die Regler oder das Gewürzregal rechts.</span>'}</div>
+      ${typical ? `<h4 class="sub">Typisch ${esc(th.name)}</h4><div class="row gap wrap">${typical}</div>` : ''}
+      <p class="muted small mt8">Gewürze kommen aus dem Grundvorrat – kein Lagerplatz nötig, die Kosten werden pro Portion verbucht.</p>`;
+    } else {
+      body = `<p class="muted small">Wie kommt das Gericht zum Gast? Die Anrichtung beeinflusst Zubereitungszeit, Preiserwartung und welche Gäste es bestellen.</p>
+      <div class="mgrid">${Object.entries(GD.platings).map(([k, x]) => {
+        const fit = (x.bad || []).includes(S.type) ? '<span class="pill red">passt nicht zu deinem Betrieb</span>' : (x.fits || []).includes(S.type) ? '<span class="pill green">✓ passt zu deinem Betrieb</span>' : '';
+        return `<button class="choice mc ${b.plating === k ? 'sel' : ''}" data-act="b-plating" data-k="${k}"><b>${x.icon} ${x.name}</b><small>${x.desc}</small>
+          <span class="mt">${x.time ? `${x.time > 0 ? '+' : ''}${num(x.time, 1)} Min.` : 'keine Extrazeit'}${x.cost ? ` · +${eur(x.cost)}` : ''}${x.price !== 1 ? ` · Preis ${x.price > 1 ? '+' : ''}${Math.round((x.price - 1) * 100)} %` : ''}</span><span>${fit}</span></button>`;
+      }).join('')}</div>`;
+    }
+
+    let calc = '<p class="muted small">Wähle Hauptbestandteil, Beilage und Sauce – dann siehst du hier Kosten, Preisvorschlag, Geschmack und Stimmigkeit.</p>';
     if (complete) {
       const cost = I.recipeCost(tmp), exp = I.expectedPrice(tmp), h = I.recipeHarmony(tmp);
       calc = `<div class="calc">
@@ -442,19 +555,17 @@ const UI = (() => {
         <div><small>Zubereitung</small><b>${Math.round(I.recipeTime(tmp))} Min.</b></div>
       </div>
       <div class="kv"><span>Stimmigkeit</span>${harmBadge(h.score)}</div>${bar(h.score)}
+      <div class="kv"><span>Geschmack</span><b>${tasteSummary(h.taste)}</b></div>
       <div class="kv"><span>Ernährung</span>${(() => { const d = I.dietOf(tmp); return d.vegan ? '<span class="pill green">🌱 vegan</span>' : d.veg ? '<span class="pill">🥕 vegetarisch</span>' : '<span class="pill">mit Fleisch/Fisch</span>'; })()}</div>
       <ul class="notes">${h.notes.map(n => `<li class="${n[0] === '+' ? 'green-t' : 'red-t'}">${n[0] === '+' ? '✓' : '✗'} ${esc(n[1])}</li>`).join('')}</ul>`;
     }
     return `
-      <div class="row gap wrap"><input type="text" class="grow" maxlength="50" placeholder="Name des Gerichts, z. B. Rinderfilet mit Trüffel" value="${esc(b.name)}" data-act="b-name">
-        <div class="seg">${[['V', 'Vorspeise'], ['H', 'Hauptgericht'], ['D', 'Dessert']].map(([k, n]) => `<button class="${b.cat === k ? 'on' : ''}" data-act="b-cat" data-k="${k}">${n}</button>`).join('')}</div></div>
-      <p class="muted small">Portionsgröße: ${b.cat === 'H' ? 'volle Portion' : b.cat === 'V' ? 'halbe Portion (Vorspeise)' : '70 % (Dessert)'}. Klicke einen Platz an und wähle rechts im Katalog ein Produkt.</p>
-      ${slotRow('main', b.main ? chip(b.main, 'main', P[b.main].por.m * f) : '<span class="muted">– aus dem Katalog wählen –</span>')}
-      ${slotRow('side', b.side ? chip(b.side, 'side', P[b.side].por.s * f) : '<span class="muted">– aus dem Katalog wählen –</span>')}
-      <div class="slot"><div class="slabel">Sauce</div><div class="scontent"><select data-act="b-sauce"><option value="" ${b.sauce ? '' : 'selected'}>– Sauce wählen (20) –</option>
-        <optgroup label="Herzhaft">${sauceOpts(false)}</optgroup><optgroup label="Süß">${sauceOpts(true)}</optgroup></select>
-        ${mainTag ? '<small>✓ = passt zum gewählten Hauptbestandteil</small>' : ''}</div></div>
-      ${slotRow('extra', (b.extras.length ? b.extras.map(e => chip(e, 'extra', P[e].por.x)).join('') : '') + (b.extras.length < 3 ? '<span class="muted small">optional, bis zu 3 (z. B. Trüffel, Parmesan, Speck)</span>' : ''))}
+      <div class="row gap wrap"><input type="text" class="grow" maxlength="50" placeholder="Name des Gerichts, z. B. Rinderfilet mit Trüffel" value="${esc(b.name)}" data-act="b-name"></div>
+      <div class="row gap wrap mt8">
+        <div class="seg">${[['V', 'Vorspeise'], ['H', 'Hauptgericht'], ['D', 'Dessert']].map(([k, n]) => `<button class="${b.cat === k ? 'on' : ''}" data-act="b-cat" data-k="${k}">${n}</button>`).join('')}</div>
+        <div class="seg" title="Portionsgröße">${Object.entries(GD.sizes).map(([k, z]) => `<button class="${b.size === k ? 'on' : ''}" data-act="b-size" data-k="${k}">${z.name}</button>`).join('')}</div></div>
+      <div class="seg wide bmods mt8">${mods.map(([k, ic, n, c]) => `<button class="${st.bmod === k ? 'on' : ''}" data-act="b-mod" data-k="${k}">${ic} ${n}${c ? ` <i>${c}</i>` : ''}</button>`).join('')}</div>
+      <div class="bmod">${body}</div>
       ${calc}
       <div class="row gap end2">
         <button class="btn" data-act="b-new">${b.id ? 'Bearbeitung abbrechen' : 'Leeren'}</button>
@@ -462,27 +573,79 @@ const UI = (() => {
       </div>`;
   }
 
+  /* ---------- Katalog mit Suche, Filtern und Gewürzregal ---------- */
+  function spiceItem(x) {
+    const b = st.builder, th = I.theme(), has = !!b.spices[x.id];
+    const tt = Object.entries(x.t).map(([k, v]) => `<span class="role">${GD.tastes[k].icon} ${GD.tastes[k].name}${v >= 1.5 ? ' ++' : ''}</span>`).join('');
+    return `<div class="prod" data-key="sp-${x.id}">
+      <div class="pi">${x.icon}</div>
+      <div class="pn"><b>${esc(x.name)}</b> ${(th.spices || []).includes(x.id) ? '<span class="pill warn">typisch</span>' : ''}${x.prestige ? ' <span class="pill gold">edel</span>' : ''}${x.animal ? ' <span class="pill" title="nicht vegan">tierisch</span>' : ''}${x.meat ? ' <span class="pill" title="nicht vegetarisch">mit Fisch</span>' : ''}
+        <small>${GD.spiceGroups[x.group].icon} ${GD.spiceGroups[x.group].name} · ab ${eur(x.cost)}/Portion</small><div class="roles">${tt}</div></div>
+      <div class="pb">${has ? '<span class="pill green">✓ im Gericht</span>' : `<button class="btn sm primary" data-act="b-spice" data-k="${x.id}">Hinzufügen</button>`}</div></div>`;
+  }
   function catalogHtml() {
-    const S = Engine.S, b = st.builder, P = GD.products;
+    const S = Engine.S, b = st.builder, P = GD.products, F = st.catF;
     const por = SLOT_POR[b.slot] || 'm';
     const f = b.slot === 'extra' ? 1 : GD.catFactor[b.cat];
-    const items = Object.values(P).filter(p => p.cat === st.catTab);
     const month = new Date(S.time).getMonth();
-    return `<div class="seg wide">${Object.entries(GD.productCats).map(([k, c]) => `<button class="${st.catTab === k ? 'on' : ''}" data-act="cat-tab" data-k="${k}">${c.icon} ${c.name}</button>`).join('')}</div>
-      <p class="muted small">Aktiver Platz: <b>${SLOT_NAMES[b.slot] || 'Hauptbestandteil'}</b> · Preise netto im Großhandel${S.location === 'kueste' ? ' (Fisch & Meeresfrüchte an der Küste 30 % günstiger)' : ''}.</p>
-      <div class="catalog">${items.map(p => {
-        const usable = !!p.por[por];
-        const roles = [['m', 'H'], ['s', 'B'], ['x', 'E']].filter(([r]) => p.por[r]).map(([r, l]) => `<span class="role" title="${{ m: 'Hauptbestandteil', s: 'Beilage', x: 'Extra' }[r]}">${l} ${amt(p.id, p.por[r] * (r === 'x' ? 1 : GD.catFactor[b.cat]))}</span>`).join('');
-        const season = p.season ? (p.season.includes(month) ? '<span class="pill green">Saison</span>' : `<span class="pill red">außer Saison ×${num(p.off, 1)}</span>`) : '';
-        const stockQ = I.stockQty(p.id);
-        return `<div class="prod ${usable ? '' : 'dim'}" data-key="${p.id}">
-          <div class="pi">${p.icon}</div>
-          <div class="pn"><b>${esc(p.name)}</b> ${season}${p.prestige ? ' <span class="pill gold">Luxus</span>' : ''}
-            <small>${unitPrice(p.id)} · ${p.cool ? '❄️' : '📦'} ${p.shelf >= 365 ? 'lange haltbar' : p.shelf + ' Tage'}${stockQ > 0 ? ` · Lager: ${amt(p.id, stockQ)}` : ''}</small>
-            <div class="roles">${roles}</div></div>
-          <div class="pb">${usable ? `<small>${eur(p.por[por] * f * I.ingPrice(p.id))}/Portion</small><button class="btn sm primary" data-act="b-pick" data-k="${p.id}">Wählen</button>` : `<small class="muted">nicht als ${SLOT_NAMES[b.slot]}</small>`}</div>
-        </div>`;
-      }).join('')}</div>`;
+    const q = st.catQ.trim();
+    const mainTag = b.main ? P[b.main].tag : null;
+    const spiceMode = st.catTab === 'gewuerze' && !q;
+    let items = Object.values(P).filter(p => p.cat !== 'drinks' && !p.legacy && GD.productCats[p.cat]);
+    if (q) items = items.filter(p => matchQ(prodHay(p), q));
+    else if (st.catTab !== 'alle') items = items.filter(p => p.cat === st.catTab);
+    if (F.fit) items = items.filter(p => p.por[por]);
+    if (F.veg) items = items.filter(p => !GD.isMeat(p));
+    if (F.vegan) items = items.filter(p => !GD.isAnimal(p));
+    if (F.stock) items = items.filter(p => I.stockQty(p.id) > 0);
+    if (F.season) items = items.filter(p => !p.season || p.season.includes(month));
+    const ppp = p => p.por[por] ? p.por[por] * f * I.ingPrice(p.id) : Infinity;
+    if (st.catSort === 'preis') items.sort((x, y) => ppp(x) - ppp(y));
+    else if (st.catSort === 'preisab') items.sort((x, y) => (ppp(y) === Infinity ? -1 : ppp(y)) - (ppp(x) === Infinity ? -1 : ppp(x)));
+    else if (st.catSort === 'name') items.sort((x, y) => x.name.localeCompare(y.name, 'de'));
+    let spices = Object.values(GD.spices);
+    if (q) spices = spices.filter(x => matchQ(spiceHay(x), q));
+    else if (st.spGroup !== 'alle') spices = spices.filter(x => x.group === st.spGroup);
+    if (F.vegan) spices = spices.filter(x => !x.animal && !x.meat);
+    if (F.veg) spices = spices.filter(x => !x.meat);
+    if (st.catSort === 'name') spices.sort((x, y) => x.name.localeCompare(y.name, 'de'));
+    else if (st.catSort === 'preis') spices.sort((x, y) => x.cost - y.cost);
+    else if (st.catSort === 'preisab') spices.sort((x, y) => y.cost - x.cost);
+
+    const prodRow = p => {
+      const usable = !!p.por[por];
+      const roles = [['m', 'H'], ['s', 'B'], ['x', 'E']].filter(([r]) => p.por[r]).map(([r, l]) => `<span class="role" title="${{ m: 'Hauptbestandteil', s: 'Beilage', x: 'Extra' }[r]}">${l} ${amt(p.id, p.por[r] * (r === 'x' ? 1 : GD.catFactor[b.cat]))}</span>`).join('');
+      const season = p.season ? (p.season.includes(month) ? '<span class="pill green">Saison</span>' : `<span class="pill red">außer Saison ×${num(p.off, 1)}</span>`) : '';
+      const fits = (b.slot === 'side' || b.slot === 'side2') && mainTag && p.kind && (GD.sideFits[mainTag] || []).includes(p.kind) ? ' <span class="pill green">passt</span>' : '';
+      const diet = !GD.isAnimal(p) ? ' <span class="dot" title="vegan">🌱</span>' : !GD.isMeat(p) ? ' <span class="dot" title="vegetarisch">🥕</span>' : '';
+      const stockQ = I.stockQty(p.id);
+      const inRecipe = [b.main, b.side, b.side2, ...b.extras].includes(p.id);
+      return `<div class="prod ${usable ? '' : 'dim'}" data-key="${p.id}">
+        <div class="pi">${p.icon}</div>
+        <div class="pn"><b>${esc(p.name)}</b>${diet} ${season}${p.prestige ? ' <span class="pill gold">Luxus</span>' : ''}${fits}${inRecipe ? ' <span class="pill warn">im Gericht</span>' : ''}
+          <small>${q || st.catTab === 'alle' ? `${GD.productCats[p.cat].icon} ${GD.productCats[p.cat].name} · ` : ''}${unitPrice(p.id)} · ${p.cool ? '❄️' : '📦'} ${p.shelf >= 365 ? 'lange haltbar' : p.shelf + ' Tage'}${stockQ > 0 ? ` · Lager: ${amt(p.id, stockQ)}` : ''}</small>
+          <div class="roles">${roles}</div></div>
+        <div class="pb">${usable ? `<small>${eur(p.por[por] * f * I.ingPrice(p.id))}/Portion</small><button class="btn sm primary" data-act="b-pick" data-k="${p.id}">Wählen</button>` : `<small class="muted">nicht als ${SLOT_NAMES[b.slot]}</small>`}</div>
+      </div>`;
+    };
+    const fchip = (k, label) => `<button class="fchip ${F[k] ? 'on' : ''}" data-act="cat-f" data-k="${k}" aria-pressed="${F[k] ? 'true' : 'false'}">${label}</button>`;
+    let list;
+    if (spiceMode) {
+      list = `<div class="seg wide sgroups">${[['alle', '✳️', 'Alle'], ...Object.entries(GD.spiceGroups).map(([k, g]) => [k, g.icon, g.name])].map(([k, ic, n]) => `<button class="${st.spGroup === k ? 'on' : ''}" data-act="sp-group" data-k="${k}">${ic} ${n}</button>`).join('')}</div>
+        <p class="muted small">${spices.length} Gewürze · Stufe (dezent/normal/kräftig) stellst du links unter „Würzung“ ein.</p>
+        <div class="catalog">${spices.map(spiceItem).join('') || '<p class="muted">Nichts gefunden.</p>'}</div>`;
+    } else {
+      const sp = q ? spices : [];
+      list = `<p class="muted small">Aktiver Platz: <b>${SLOT_NAMES[b.slot] || 'Hauptbestandteil'}</b> · ${items.length} Produkt${items.length === 1 ? '' : 'e'}${q ? ` und ${sp.length} Gewürz${sp.length === 1 ? '' : 'e'} zu „${esc(q)}“` : ''} · Preise netto im Großhandel${S.location === 'kueste' ? ' (Fisch & Meeresfrüchte an der Küste 30 % günstiger)' : ''}.</p>
+        <div class="catalog">${items.map(prodRow).join('')}
+          ${sp.length ? `<h4 class="sub cat-h">🧂 Gewürzregal</h4>${sp.map(spiceItem).join('')}` : ''}
+          ${!items.length && !sp.length ? `<p class="muted">Nichts gefunden${Object.values(F).some(Boolean) ? ' – probier es ohne Filter' : ''}.</p>` : ''}</div>`;
+    }
+    return `<div class="searchbox"><span aria-hidden="true">🔍</span><input type="search" data-act="cat-search" value="${esc(st.catQ)}" placeholder="Suchen: z. B. Lachs, Käse, vegan, scharf, Beilage …" aria-label="Katalog durchsuchen">${q ? '<button class="x" data-act="cat-clear" title="Suche löschen">×</button>' : ''}</div>
+      <div class="seg wide ctabs">${[['alle', '✳️', 'Alle'], ...Object.entries(GD.productCats).map(([k, c]) => [k, c.icon, c.name]), ['gewuerze', '🧂', 'Gewürzregal']].map(([k, ic, n]) => `<button class="${st.catTab === k && !q ? 'on' : ''}" data-act="cat-tab" data-k="${k}">${ic} ${n}</button>`).join('')}</div>
+      <div class="row gap wrap fbar">${spiceMode ? '' : fchip('fit', '✓ passt zum Platz')}${fchip('veg', '🥕 vegetarisch')}${fchip('vegan', '🌱 vegan')}${spiceMode ? '' : fchip('stock', '📦 auf Lager') + fchip('season', '🗓️ Saison')}
+        <select data-act="cat-sort" aria-label="Sortierung"><option value="name" ${st.catSort === 'name' ? 'selected' : ''}>A–Z</option><option value="preis" ${st.catSort === 'preis' ? 'selected' : ''}>Preis ↑</option><option value="preisab" ${st.catSort === 'preisab' ? 'selected' : ''}>Preis ↓</option><option value="katalog" ${st.catSort === 'katalog' ? 'selected' : ''}>Katalog-Reihenfolge</option></select></div>
+      ${list}`;
   }
 
   function tabMenu() {
@@ -490,7 +653,8 @@ const UI = (() => {
     const sold7 = {};
     for (const h of S.history.slice(-7)) for (const k in (h.dishes || {})) sold7[k] = (sold7[k] || 0) + h.dishes[k];
     const act = I.activeRecipes();
-    const rowsFor = cat => S.recipes.filter(r => r.cat === cat).map(r => {
+    const mq = st.menuQ.trim();
+    const rowsFor = cat => S.recipes.filter(r => r.cat === cat && (!mq || matchQ(r.name + ' ' + recipeLine(r, true), mq))).map(r => {
       const cost = I.recipeCost(r), net = r.price / (1 + GD.vatFood), exp = I.expectedPrice(r), ratio = r.price / exp;
       const h = I.recipeHarmony(r).score, can = I.canCook(r);
       return `<tr class="${r.on ? '' : 'off'} ${st.builder.id === r.id ? 'editing' : ''}" data-key="${r.id}">
@@ -503,7 +667,7 @@ const UI = (() => {
         <td><span class="${ratio > 1.12 ? 'red-t' : ratio < 0.92 ? 'green-t' : ''}">${eur(exp)}</span><small>${ratio > 1.12 ? 'zu teuer' : ratio < 0.92 ? 'günstig' : 'angemessen'}</small></td>
         <td>${S.today.dishes[r.id] || 0} / ${sold7[r.id] || 0}</td>
         <td>${!r.on ? '<span class="muted small">nicht auf Karte</span>' : can ? '<span class="pill green">lieferbar</span>' : '<span class="pill red">ausverkauft</span>'}</td>
-        <td class="acts"><button class="btn sm" data-act="r-edit" data-id="${r.id}" title="Im Baukasten bearbeiten">✏️</button><button class="btn sm ghost" data-act="r-del" data-id="${r.id}" title="Rezept löschen">🗑️</button></td>
+        <td class="acts"><button class="btn sm" data-act="r-edit" data-id="${r.id}" title="Im Baukasten bearbeiten">✏️</button><button class="btn sm" data-act="r-copy" data-id="${r.id}" title="Als Vorlage für ein neues Rezept nutzen">📄</button><button class="btn sm ghost" data-act="r-del" data-id="${r.id}" title="Rezept löschen">🗑️</button></td>
       </tr>`;
     }).join('');
     const section = (cat, title) => {
@@ -521,7 +685,8 @@ const UI = (() => {
       ${kpi('Preiswirkung auf Nachfrage', mul(I.priceDemandMul()), 'unter ×1 = Gäste finden es teuer')}
       ${kpi('Für alle etwas?', `${dc.veg ? '🥕✓' : '🥕✗'} ${dc.vegan ? '🌱✓' : '🌱✗'}`, `vegetarisches ${dc.veg ? 'vorhanden' : 'fehlt'} · veganes ${dc.vegan ? 'vorhanden' : 'fehlt'} (Hauptgericht)`, dc.veg ? '' : 'hot')}
     </div>
-    ${card('📜 Deine Speisekarte', S.recipes.length ? `<div class="tscroll"><table class="tbl stack menu"><thead><tr><th>Karte</th><th>Gericht</th><th>Stimmigkeit</th><th>Wareneinsatz</th><th>Preis (brutto)</th><th>Gäste erwarten</th><th>Verkauft heute / 7 T.</th><th>Lager</th><th></th></tr></thead>
+    ${card('📜 Deine Speisekarte', S.recipes.length ? `${S.recipes.length > 5 ? `<div class="searchbox sm"><span aria-hidden="true">🔍</span><input type="search" data-act="menu-search" value="${esc(st.menuQ)}" placeholder="Gerichte suchen (Name oder Zutat) …" aria-label="Gerichte suchen">${mq ? '<button class="x" data-act="menu-clear" title="Suche löschen">×</button>' : ''}</div>` : ''}
+      ${mq && !['V', 'H', 'D'].some(c => rowsFor(c)) ? `<p class="muted">Kein Gericht passt zu „${esc(mq)}“.</p>` : ''}<div class="tscroll"><table class="tbl stack menu"><thead><tr><th>Karte</th><th>Gericht</th><th>Stimmigkeit</th><th>Wareneinsatz</th><th>Preis (brutto)</th><th>Gäste erwarten</th><th>Verkauft heute / 7 T.</th><th>Lager</th><th></th></tr></thead>
       <tbody>${section('V', 'Vorspeisen')}${section('H', 'Hauptgerichte')}${section('D', 'Desserts')}</tbody></table></div>
       <div class="row gap wrap mt8"><button class="btn sm" data-act="price-all">Alle Preise auf Gästeerwartung setzen</button><button class="btn sm" data-act="menu-preview">🖨️ Speisekarte ansehen</button></div>
       <p class="muted small">Gäste erwarten einen Preis, der zu den Zutaten passt (7 % MwSt. inklusive). Stimmige Gerichte werden besser bewertet, öfter bestellt und dürfen etwas mehr kosten. Ein vegetarisches Hauptgericht auf der Karte bringt zusätzliche Gäste.</p>`
@@ -864,7 +1029,7 @@ const UI = (() => {
     { tab: 'staff', title: 'Mitarbeiter', text: 'Ohne Team läuft nichts! Stelle mindestens <b>einen Koch</b> und <b>eine Servicekraft</b> ein – besser je zwei, denn eine Vollzeitkraft deckt nur einen Teil deiner Öffnungszeit ab. Achte auf Können, Lohn und Motivation.',
       check: S => S.staff.some(s => s.role === 'koch') && S.staff.some(s => s.role === 'kellner'), checkOk: 'Koch und Service sind an Bord.', checkTodo: 'Stelle unten bei „Bewerbungen“ Personal ein.' },
     { tab: 'hours', title: 'Öffnungszeiten', text: 'Lege für jeden Tag fest, wann geöffnet ist – auch mit Mittagspause. Mehr Stunden bringen mehr Gäste, brauchen aber mehr Personal. Ein Ruhetag entlastet dein Team.' },
-    { tab: 'menu', title: 'Speisekarte', text: 'Du startest mit ein paar typischen Gerichten. Im <b>Rezept-Baukasten</b> kombinierst du eigene Gerichte aus <b>Hauptbestandteil, Beilage und einer von 20 Saucen</b> – plus optionale Extras wie Trüffel. Die Produkte wählst du im <b>Katalog</b> (Gemüse, Obst, Fleisch & Fisch, Milchprodukte, Specials …) mit echten Großhandelspreisen. Passt alles zusammen, steigt die Stimmigkeit. Denk an ein <b>vegetarisches/veganes</b> Gericht, pflege die <b>Getränkekarte</b> (höchste Marge!) und probier Mittagstisch oder Happy Hour.' },
+    { tab: 'menu', title: 'Speisekarte', text: 'Du startest mit ein paar typischen Gerichten. Im <b>Rezept-Baukasten</b> kombinierst du eigene Gerichte aus <b>Hauptbestandteil, bis zu zwei Beilagen und über 30 Saucen</b> – plus Extras wie Trüffel. Dazu wählst du <b>Garmethode, Würzung</b> (scharf, süß, salzig …) und <b>Anrichtung</b>. Die Produkte findest du im durchsuchbaren <b>Katalog</b> mit über 200 Zutaten zu echten Großhandelspreisen. Passt alles zusammen, steigt die Stimmigkeit. Denk an ein <b>vegetarisches/veganes</b> Gericht, pflege die <b>Getränkekarte</b> (höchste Marge!) und probier Mittagstisch oder Happy Hour.' },
     { tab: 'stock', title: 'Lagerbestand', text: 'Jedes Produkt hat seine eigene Haltbarkeit – Fisch nur 2 Tage, Reis ein Jahr. Die <b>automatische Nachbestellung</b> füllt jeden Abend um 21 Uhr auf die Zielmenge auf; nach Änderungen an der Karte einfach neu berechnen lassen. Lieferung kommt morgens um 7 Uhr – sonntags gar nicht.' },
     { tab: 'finance', title: 'Finanzen', text: 'Umsatz, Kosten und Kassenbuch. Miete und Fixkosten gehen am 1. ab, die Umsatzsteuer am 10. Brauchst du Geld, kannst du unten per <b>Schieberegler einen Kredit</b> zwischen 1.000 und 500.000 € beantragen – die Bank prüft deine Bonität.' },
     { tab: 'ads', title: 'Werben', text: 'Erstelle einen <b>Social-Media-Account</b> und bestimme, wie oft gepostet wird und wie viel Werbebudget fließt. Dazu Zeitungsanzeigen und <b>Stände auf Festen</b> wie Kirmes oder Stadtfest. Werbung bringt Gäste – und macht dich als Arbeitgeber attraktiver.' },
@@ -946,7 +1111,7 @@ const UI = (() => {
   /* ================= Speisekarte als gedruckte Karte ================= */
   function menuPreview() {
     const S = Engine.S, act = I.activeRecipes();
-    const sec = (c, t) => { const r = act.filter(x => x.cat === c); return r.length ? `<h4>${t}</h4>${r.map(x => `<div class="mp-item"><span><b>${esc(x.name)}</b>${I.dietOf(x).vegan ? ' 🌱' : I.dietOf(x).veg ? ' 🥕' : ''}<small>${esc(GD.products[x.main].name)} · ${esc(GD.products[x.side].name)} · ${esc(GD.sauces[x.sauce].name)}${(x.extras || []).length ? ' · ' + x.extras.map(e => esc(GD.products[e].name)).join(', ') : ''}</small></span><i></i><b>${num(x.price, 2)} €</b></div>`).join('')}` : ''; };
+    const sec = (c, t) => { const r = act.filter(x => x.cat === c); return r.length ? `<h4>${t}</h4>${r.map(x => `<div class="mp-item"><span><b>${esc(x.name)}</b>${I.dietOf(x).vegan ? ' 🌱' : I.dietOf(x).veg ? ' 🥕' : ''}<small>${recipeLine(x, true)}</small></span><i></i><b>${num(x.price, 2)} €</b></div>`).join('')}` : ''; };
     return `<div class="modal" role="dialog" aria-modal="true"><div class="mbox menucard"><div class="mp-head">${(S.style && S.style.logo) || GD.themes[S.theme].icon}<h2>${esc(S.name)}</h2><small>${esc(I.theme().name)} · ${esc(I.typ().name)}</small></div>
       ${act.length ? sec('V', 'Vorspeisen') + sec('H', 'Hauptgerichte') + sec('D', 'Desserts') : '<p class="muted">Keine Gerichte auf der Karte.</p>'}
       ${S.lunch.on && I.recipe(S.lunch.id) ? `<h4>Mittagstisch (Mo–Fr ${S.lunch.from}–${S.lunch.to})</h4><div class="mp-item"><span><b>${esc(I.recipe(S.lunch.id).name)}</b></span><i></i><b>${num(S.lunch.price, 2)} €</b></div>` : ''}
@@ -1008,8 +1173,8 @@ const UI = (() => {
     const act = el.dataset.act, A = Engine.actions, S = Engine.S;
     const isChange = e.type === 'change';
     const changeActs = ['smart', 'drink-on', 'drink-price', 'lunch-on', 'lunch-dish', 'lunch-price', 'lunch-from', 'lunch-to', 'happy-on', 'happy-from', 'happy-to', 'happy-disc', 'delivery', 'hours', 'wage', 'contract', 'overtime', 'dish', 'price', 'drinkprice', 'target', 'auto', 'service', 'offline-toggle', 'set-name',
-                        'loan-months', 'loan-exact', 'sm-agency', 'b-name', 'b-sauce'];
-    const inputActs = ['loan-amount', 'sm-posts', 'sm-budget'];
+                        'loan-months', 'loan-exact', 'sm-agency', 'b-name', 'b-sauce', 'cat-sort'];
+    const inputActs = ['loan-amount', 'sm-posts', 'sm-budget', 'cat-search', 'menu-search'];
     if (e.type === 'input') { if (!inputActs.includes(act)) return; }
     else if (inputActs.includes(act)) { if (!isChange) return; }
     else if (isChange !== changeActs.includes(act)) return;
@@ -1064,35 +1229,89 @@ const UI = (() => {
       // Karte
       case 'dish': r(A.toggleDish(el.dataset.id, el.checked)); break;
       case 'price': { const rc = I.recipe(el.dataset.id); if (rc) A.setPrice(rc.id, parseFloat(el.value.replace(',', '.')) || rc.price); break; }
-      case 'r-edit': { const rc = I.recipe(el.dataset.id); if (rc) { st.builder = { id: rc.id, name: rc.name, cat: rc.cat, main: rc.main, side: rc.side, sauce: rc.sauce, extras: (rc.extras || []).slice(), slot: 'main' };
+      case 'r-edit': case 'r-copy': { const rc = I.recipe(el.dataset.id); if (rc) {
+        const copy = act === 'r-copy';
+        st.builder = { id: copy ? null : rc.id, name: copy ? (rc.name + ' (Variante)').slice(0, 50) : rc.name, cat: rc.cat, size: rc.size || 'M', main: rc.main, side: rc.side, side2: rc.side2 || null, sauce: rc.sauce,
+          extras: (rc.extras || []).slice(), mul: Object.assign({}, rc.mul), method: rc.method || 'standard', plating: rc.plating || 'standard', spices: Object.assign({}, rc.spices), slot: 'main' };
+        st.bmod = 'komp'; if (st.catTab === 'gewuerze') st.catTab = 'alle';
+        if (copy) toast('Kopie im Baukasten – ändern und als neues Rezept speichern.');
         setTimeout(() => { const b = document.querySelector('.builder'); b && b.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 50); } break; }
       case 'r-del': { const rc = I.recipe(el.dataset.id); if (rc) ask(`Rezept „${rc.name}“ löschen?`, () => { A.deleteRecipe(rc.id); if (st.builder.id === rc.id) st.builder = emptyBuilder(); }, 'Löschen'); break; }
       case 'b-name': st.builder.name = el.value.trim(); break;
       case 'b-cat': st.builder.cat = el.dataset.k; break;
-      case 'b-slot': if (!e.target.closest('button,select')) st.builder.slot = el.dataset.k; break;
+      case 'b-size': st.builder.size = el.dataset.k; break;
+      case 'b-mod': st.bmod = el.dataset.k;
+        if (st.bmod === 'wuerz') { if (!st.catQ) st.catTab = 'gewuerze'; }
+        else if (st.catTab === 'gewuerze') st.catTab = 'alle';
+        break;
+      case 'b-slot': if (!e.target.closest('button,select')) { st.builder.slot = el.dataset.k; if (st.catTab === 'gewuerze') st.catTab = 'alle'; } break;
       case 'b-sauce': st.builder.sauce = el.value || null; break;
+      case 'b-method': st.builder.method = el.dataset.k; break;
+      case 'b-plating': st.builder.plating = el.dataset.k; break;
       case 'b-pick': {
         const b = st.builder, k = el.dataset.k, p = GD.products[k];
         if (b.slot === 'extra') {
           if (b.extras.includes(k)) { toast('Ist schon als Extra dabei.', true); break; }
-          if (b.extras.length >= 3) { toast('Maximal 3 Extras.', true); break; }
+          if (b.extras.length >= GD.maxExtras) { toast(`Maximal ${GD.maxExtras} Extras.`, true); break; }
           b.extras.push(k);
-        } else if (b.slot === 'side') { b.side = k; if (!b.main) b.slot = 'main'; else b.slot = 'extra'; }
+        } else if (b.slot === 'side') { b.side = k; b.slot = b.main ? 'extra' : 'main'; }
+        else if (b.slot === 'side2') { if (k === b.side) { toast('Das ist schon die erste Beilage.', true); break; } b.side2 = k; b.slot = 'extra'; }
         else { b.main = k; b.slot = b.side ? 'extra' : 'side'; if (!b.name) b.name = p.name; }
         break;
       }
       case 'b-clear': { const b = st.builder, sl = el.dataset.slot;
         if (sl === 'extra') b.extras = b.extras.filter(x => x !== el.dataset.k); else b[sl] = null;
+        if (b.mul && ![b.main, b.side, b.side2, ...b.extras].includes(el.dataset.k)) delete b.mul[el.dataset.k];
         b.slot = sl; break; }
-      case 'b-new': st.builder = emptyBuilder(); break;
+      case 'b-amt': { const b = st.builder, k = el.dataset.k, steps = GD.amountSteps;
+        b.mul = b.mul || {};
+        const i = steps.indexOf(b.mul[k] || 1), ni = U.clamp(i + (+el.dataset.d), 0, steps.length - 1);
+        if (steps[ni] === 1) delete b.mul[k]; else b.mul[k] = steps[ni];
+        break; }
+      case 'b-spice': { const b = st.builder, k = el.dataset.k;
+        if (!GD.spices[k]) break;
+        if (b.spices[k]) { toast('Ist schon im Gericht – Stufe unter „Würzung“ ändern.', true); break; }
+        if (Object.keys(b.spices).length >= GD.maxSpices) { toast(`Maximal ${GD.maxSpices} Gewürze pro Gericht.`, true); break; }
+        b.spices[k] = 2; toast(`${GD.spices[k].name} hinzugefügt (normal).`); break; }
+      case 'b-splvl': if (st.builder.spices[el.dataset.k]) st.builder.spices[el.dataset.k] = +el.dataset.l; break;
+      case 'b-spdel': delete st.builder.spices[el.dataset.k]; break;
+      case 'b-taste': {
+        const b = st.builder, dim = el.dataset.k, up2 = +el.dataset.d > 0, T = GD.tastes[dim];
+        const sweet = b.cat === 'D' || (b.main && GD.products[b.main].tag === 'dessert');
+        if (up2) {
+          // vorhandenes Gewürz dieser Richtung verstärken, sonst Standardgewürz hinzufügen
+          const own = Object.keys(b.spices).filter(k => GD.spices[k] && (GD.spices[k].t[dim] || 0) >= 0.5 && b.spices[k] < 3)
+            .sort((x, y) => GD.spices[y].t[dim] - GD.spices[x].t[dim])[0];
+          const def = (sweet && T.dd) || T.def;
+          if (b.spices[def] && b.spices[def] < 3) b.spices[def]++;
+          else if (own) b.spices[own]++;
+          else if (!b.spices[def]) {
+            if (Object.keys(b.spices).length >= GD.maxSpices) { toast(`Maximal ${GD.maxSpices} Gewürze pro Gericht.`, true); break; }
+            b.spices[def] = 1;
+          } else { toast(`${T.name} ist schon auf „kräftig“ – für mehr wähle ein stärkeres Gewürz im Gewürzregal.`, true); break; }
+        } else {
+          const k = Object.keys(b.spices).filter(x => GD.spices[x] && GD.spices[x].t[dim]).sort((x, y) => GD.spices[y].t[dim] * b.spices[y] - GD.spices[x].t[dim] * b.spices[x])[0];
+          if (!k) { toast(`Die ${T.name.toLowerCase()} kommt von Sauce, Zutaten oder der Grundwürzung – tausche dort, um sie zu verringern.`, true); break; }
+          if (--b.spices[k] <= 0) delete b.spices[k];
+        }
+        break;
+      }
+      case 'b-new': st.builder = emptyBuilder(); st.bmod = 'komp'; break;
       case 'b-save': {
         const nameInp = document.querySelector('[data-act="b-name"]'); if (nameInp) st.builder.name = nameInp.value.trim();
         const res = A.saveRecipe(st.builder);
-        if (res.ok) { toast(st.builder.id ? 'Rezept aktualisiert.' : 'Rezept gespeichert – denk an die Zielmengen im Lager!'); st.builder = emptyBuilder(); }
+        if (res.ok) { toast(st.builder.id ? 'Rezept aktualisiert.' : 'Rezept gespeichert – denk an die Zielmengen im Lager!'); st.builder = emptyBuilder(); st.bmod = 'komp'; }
         else toast(res.msg, true);
         break;
       }
-      case 'cat-tab': st.catTab = el.dataset.k; break;
+      case 'cat-search': st.catQ = el.value; break;
+      case 'cat-clear': st.catQ = ''; break;
+      case 'cat-f': st.catF[el.dataset.k] = !st.catF[el.dataset.k]; if (el.dataset.k === 'vegan' && st.catF.vegan) st.catF.veg = false; if (el.dataset.k === 'veg' && st.catF.veg) st.catF.vegan = false; break;
+      case 'cat-sort': st.catSort = el.value; break;
+      case 'sp-group': st.spGroup = el.dataset.k; break;
+      case 'menu-search': st.menuQ = el.value; break;
+      case 'menu-clear': st.menuQ = ''; break;
+      case 'cat-tab': st.catTab = el.dataset.k; st.catQ = ''; break;
       case 'order-any': {
         const k = document.getElementById('oq-any-k').value, inp = document.getElementById('oq-any');
         const q = parseFloat(String(inp.value).replace(',', '.'));

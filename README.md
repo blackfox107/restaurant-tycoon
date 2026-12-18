@@ -79,6 +79,14 @@ Auf dem Handy liegt die Navigation unten (mit Beschriftung), oben läuft eine kl
 | **Status** | Gästetypen des Tages, 19 Ziele & Meilensteine |
 | **Gestalten** | Hell- und Dunkel-Modus |
 
+## Neu in Version 5 – Rezept-Baukasten 2.0
+- **Suche im Produktkatalog**: findet Zutaten und Gewürze über alle Kategorien (Groß/Klein und Umlaute egal, z. B. „kase vegan“, „scharf“, „beilage“). Dazu Filter (passt zum Platz, vegetarisch, vegan, auf Lager, Saison) und Sortierung nach Name oder Preis. Auch die Speisekarte hat eine Suche.
+- **Größere Datenbank**: über 230 Produkte statt rund 120, neue Kategorien „Pflanzlich & Vegan“ und „Feinkost & Nüsse“, 11 neue Saucen (u. a. Bolognese, Satay, Ponzu, Salzkaramell) und „Ohne Sauce“.
+- **Baukasten in vier Modulen**: 🧩 Zutaten (Hauptbestandteil, 2 Beilagen, bis zu 5 Extras, Menge je Zutat 50–200 %, Portionsgröße klein/normal/groß) · 🔥 Zubereitung (12 Garmethoden von Grillen bis Sous-vide) · 🧂 Würzung · 🍽️ Anrichten (6 Präsentationen von Fine-Dining-Teller bis To-go).
+- **Würzung**: Schnellregler für Salz, Schärfe, Süße, Säure, Umami, Kräuter und Rauch sowie ein Gewürzregal mit 57 Gewürzen in drei Stufen. Das Geschmacksprofil fließt in die Stimmigkeit ein (versalzen, zu scharf für die Küchenrichtung, typische Würzung …). Gewürze kommen aus dem Grundvorrat, brauchen keinen Lagerplatz.
+- **Gästevorlieben**: Familien und Senioren meiden sehr scharfe Gerichte, Studierende mögen Schärfe und Bowls, Geschäftsleute und Paare schätzen edle Anrichtung.
+- Rezepte lassen sich mit 📄 als Vorlage kopieren.
+
 ## Was realistisch simuliert wird
 
 - Rund 95 Produkte mit realen Großhandelspreisen (netto, Ende 2026), z. B. Kartoffeln 1,10 €/kg, Thunfisch (Dose) 13 €/kg, Olivenöl 9,80 €/l, Balsamico 6,90 €/l, Rinderfilet 52 €/kg, Lachs 24 €/kg, Wintertrüffel 1.200 €/kg, Kaviar 2.400 €/kg. Saisonware (Spargel, Erdbeeren, Kürbis, Muscheln, Wild, Alba-Trüffel) ist außerhalb der Saison deutlich teurer.

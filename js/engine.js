@@ -264,16 +264,38 @@ const Engine = (() => {
   }
 
   /* ================= Rezepte ================= */
+  // Neue Rezeptfelder (ab Dez. 2026) – ältere Rezepte bekommen sinnvolle Standardwerte
+  const rSize = r => (GD.sizes[r.size] || GD.sizes.M).mul;
+  const rMethod = r => GD.methods[r.method] || GD.methods.standard;
+  const rPlating = r => GD.platings[r.plating] || GD.platings.standard;
+  const rMul = (r, k) => (r.mul && r.mul[k]) || 1;
+  const isSweet = r => r.cat === 'D' || (P(r.main) && P(r.main).tag === 'dessert');
+  /** Alle Bestandteile mit Rolle und Menge pro Portion */
+  function recipeParts(r) {
+    const f = GD.catFactor[r.cat] || 1, z = rSize(r), out = [];
+    const add = (k, role, base) => { if (k && P(k)) out.push({ k, role, q: base * rMul(r, k) * z }); };
+    if (r.main && P(r.main)) add(r.main, 'main', (P(r.main).por.m || 0) * f);
+    if (r.side && P(r.side)) add(r.side, 'side', (P(r.side).por.s || 0) * f);
+    if (r.side2 && P(r.side2)) add(r.side2, 'side2', (P(r.side2).por.s || 0) * f);
+    for (const e of r.extras || []) if (P(e)) add(e, 'extra', P(e).por.x || 0);
+    return out;
+  }
   function recipeIng(r) {
-    const f = GD.catFactor[r.cat] || 1, u = {};
-    const add = (k, q) => { if (k && P(k)) u[k] = (u[k] || 0) + q; };
-    add(r.main, (P(r.main).por.m || 0) * f);
-    add(r.side, (P(r.side).por.s || 0) * f);
-    for (const e of r.extras || []) add(e, P(e).por.x || 0);
+    const u = {};
+    for (const x of recipeParts(r)) u[x.k] = (u[x.k] || 0) + x.q;
     return u;
   }
-  // Sauce + Grundzutaten (Öl, Gewürze, Kräuter, Garnitur) pro Portion
-  function sauceCost(r) { return (GD.sauces[r.sauce].cost + (typ().basics ?? 0.35)) * (GD.catFactor[r.cat] || 1); }
+  function spiceCost(r) {
+    const f = (GD.catFactor[r.cat] || 1) * rSize(r); let c = 0;
+    for (const k in r.spices || {}) if (GD.spices[k]) c += GD.spices[k].cost * r.spices[k];
+    return c * f;
+  }
+  // Sauce + Grundzutaten (Öl, Gewürze, Kräuter, Garnitur) + Gewürzregal + Garmethode + Anrichtung pro Portion
+  function sauceCost(r) {
+    const f = (GD.catFactor[r.cat] || 1) * rSize(r);
+    const sa = GD.sauces[r.sauce] || GD.sauces.ohne;
+    return (sa.cost + (typ().basics ?? 0.35) + (rMethod(r).cost || 0)) * f + spiceCost(r) + (rPlating(r).cost || 0);
+  }
   function recipeCost(r) {
     let c = sauceCost(r); const u = recipeIng(r);
     for (const k in u) c += u[k] * ingPrice(k);
@@ -285,18 +307,127 @@ const Engine = (() => {
     return c;
   }
   function recipeTime(r) {
-    const m = P(r.main), sd = P(r.side);
-    return Math.max(2, ((m.t || 8) * (r.cat === 'H' ? 1 : 0.65) + (sd.t || 3) * 0.25 + 2 + (r.extras || []).length) * typ().prep);
+    const m = P(r.main), sd = P(r.side), s2 = r.side2 && P(r.side2);
+    const spN = Object.keys(r.spices || {}).length;
+    return Math.max(2, ((m.t || 8) * (r.cat === 'H' ? 1 : 0.65) * (rMethod(r).time || 1) * (0.85 + rSize(r) * 0.15) + (sd ? (sd.t || 3) * 0.25 : 0) + (s2 ? (s2.t || 3) * 0.25 + 0.5 : 0) +
+      2 + (r.extras || []).length + spN * 0.2 + (rPlating(r).time || 0)) * typ().prep);
   }
-  function prestige(r) { let p = 0; for (const k of [r.main, ...(r.extras || [])]) p += P(k).prestige || 0; return p; }
+  function prestige(r) {
+    let p = 0; for (const k of [r.main, ...(r.extras || [])]) p += (P(k) && P(k).prestige) || 0;
+    for (const k in r.spices || {}) p += (GD.spices[k] && GD.spices[k].prestige) || 0;
+    p += rMethod(r).prestige || 0;
+    if (r.plating === 'modern' && (S.type === 'fine' || S.type === 'restaurant')) p += 1;
+    return p;
+  }
+  /** Geschmacksprofil: Grundwürzung + Sauce + Zutaten + Garmethode + Gewürze */
+  function tasteProfile(r) {
+    const t = {}; for (const k in GD.tastes) t[k] = 0;
+    const addT = (o, w = 1) => { for (const k in o || {}) if (k in t) t[k] += o[k] * w; };
+    addT(isSweet(r) ? GD.baseTaste.sweet : GD.baseTaste.savory);
+    addT((GD.sauces[r.sauce] || {}).taste);
+    for (const x of recipeParts(r)) {
+      const pt = GD.productTaste[x.k]; if (!pt) continue;
+      const p = P(x.k), def = x.role === 'main' ? (p.por.m || 1) * (GD.catFactor[r.cat] || 1) : x.role === 'extra' ? (p.por.x || 1) : (p.por.s || 1) * (GD.catFactor[r.cat] || 1);
+      addT(pt, U.clamp(x.q / (def || 1), 0.4, 2.5) * (x.role === 'main' ? 1 : 0.8));
+    }
+    if (P(r.main) && P(r.main).tag === 'dessert') t.suess += 1;
+    addT(rMethod(r).taste);
+    for (const k in r.spices || {}) if (GD.spices[k]) addT(GD.spices[k].t, r.spices[k]);
+    for (const k in t) t[k] = Math.round(t[k] * 10) / 10;
+    return t;
+  }
+  const tasteWord = v => v < 0.25 ? 'keine' : v < 1.5 ? 'dezent' : v < 3 ? 'mittel' : v < 4.5 ? 'kräftig' : 'sehr kräftig';
+  /** Bewertung von Würzung, Zubereitung, Anrichtung und Aufbau – liefert Punkte und Hinweise */
+  function seasoningHarmony(r, m, notes) {
+    const t = tasteProfile(r), th = theme(), sweet = isSweet(r);
+    const spices = Object.keys(r.spices || {}).filter(k => GD.spices[k]);
+    let sc = 0;
+    const plus = (v, txt) => { sc += v; notes.push(['+', txt]); }, minus = (v, txt) => { sc -= v; notes.push(['-', txt]); };
+    const heat = th.heat ?? 2;
+    if (!sweet) {
+      if (t.salzig >= 6) minus(24, 'Ungenießbar versalzen');
+      else if (t.salzig >= 4.5) minus(12, 'Versalzen – deutlich zu viel Salz');
+      else if (t.salzig >= 3.5) minus(5, 'Recht salzig');
+      if (t.scharf >= heat + 5) minus(26, 'Höllisch scharf – kaum ein Gast isst das auf');
+      else if (t.scharf > heat + 1.5) minus(Math.min(18, Math.round((t.scharf - heat - 1) * 4)), `Für ${th.name} zu scharf – viele Gäste lassen es stehen`);
+      else if (t.scharf >= 1 && heat >= 3) plus(4, 'Angenehme Schärfe, typisch für die Küchenrichtung');
+      if (t.suess >= 3 && t.sauer < 1) minus(5, 'Zu süß für ein herzhaftes Gericht');
+      else if (t.suess >= 1 && t.sauer >= 1) plus(3, 'Süß und sauer im Gleichgewicht');
+      if (t.sauer >= 4) minus(6, 'Sehr sauer');
+      else if (t.sauer >= 0.5 && (['fisch', 'meeres'].includes(m.tag) || (P(r.side) && P(r.side).kind === 'salat'))) plus(3, 'Säure gibt Frische');
+      if (t.umami >= 1 && t.salzig < 3.5) plus(2, 'Herzhafte Tiefe (Umami)');
+      if (t.rauch >= 1 && ['rind', 'schwein', 'gefluegel', 'fisch', 'wild', 'lamm'].includes(m.tag)) plus(3, 'Rauch- und Röstaromen passen');
+      if (t.rauch >= 3.5) minus(4, 'Raucharoma überdeckt alles');
+    } else {
+      if (t.suess < 1.5) minus(8, 'Kaum süß – für ein Dessert zu wenig');
+      else if (t.suess >= 7) minus(5, 'Extrem süß');
+      if (t.salzig >= 2) minus(8, 'Salzig im Dessert');
+      else if (t.salzig >= 0.4 && (spices.some(k => GD.spices[k].group === 'salz') || r.sauce === 'karamell')) plus(3, 'Eine Prise Salz hebt die Süße');
+      const choc = r.sauce === 'schoko' || [r.main, ...(r.extras || [])].some(k => ['kuvertuere', 'brownie', 'schokoeis'].includes(k));
+      if (t.scharf >= 2) minus(8, 'Scharfes Dessert – das mögen die wenigsten');
+      else if (t.scharf >= 0.5 && choc) plus(4, 'Chili und Schokolade – ein Klassiker');
+      else if (t.scharf >= 0.5) minus(3, 'Schärfe im Dessert ist gewöhnungsbedürftig');
+      if (t.umami >= 1) minus(5, 'Herzhafte Würze passt nicht ins Dessert');
+      if (t.rauch >= 1) minus(5, 'Rauchiges Dessert?');
+      if (t.sauer >= 0.5 && t.sauer < 3 && t.suess >= 2) plus(2, 'Fruchtige Säure gegen die Süße');
+    }
+    if (t.aroma >= 7) minus(6, 'Überwürzt – die Gewürze erschlagen das Gericht');
+    else if (t.aroma >= 1.5) plus(3, sweet ? 'Feine Gewürznoten' : 'Schön aromatisch gewürzt');
+    const sum = Object.values(t).reduce((a, v) => a + v, 0);
+    if (sum >= 16) minus(8, 'Zu viele Geschmäcker auf einmal');
+    if (spices.length > 6) minus(4, 'Zu viele verschiedene Gewürze');
+    const typical = spices.filter(k => (th.spices || []).includes(k));
+    if (typical.length >= 2) plus(5, `Typische Würzung für ${th.name}`);
+    else if (typical.length === 1) plus(3, `${GD.spices[typical[0]].name} ist typisch für ${th.name}`);
+    if (sweet) for (const k of spices) if (['umami', 'rauch'].includes(GD.spices[k].group)) minus(5, `${GD.spices[k].name} hat im Dessert nichts verloren`);
+    return { sc: U.clamp(sc, -40, 15), t };
+  }
+  function buildHarmony(r, m, notes) {
+    let sc = 0;
+    const plus = (v, txt) => { sc += v; notes.push(['+', txt]); }, minus = (v, txt) => { sc -= v; notes.push(['-', txt]); };
+    const me = rMethod(r), tn = GD.tagNames[m.tag] || m.name;
+    if (r.method && r.method !== 'standard' && me) {
+      if (r.method === 'roh') {
+        if (GD.rawOk.includes(r.main) || m.tag === 'veggie' || m.tag === 'dessert' || (m.t || 0) <= 2) plus(4, `${m.name} roh angerichtet – passt`);
+        else if (['gefluegel', 'schwein', 'wild', 'lamm'].includes(m.tag)) minus(35, `${m.name} roh servieren? Gesundheitsgefahr!`);
+        else minus(15, `${m.name} eignet sich nicht für roh`);
+      } else if ((me.bad || []).includes(m.tag)) minus(12, `${me.name} passt nicht zu ${tn}`);
+      else if (me.fits.includes('*') || me.fits.includes(m.tag)) plus(4, `${me.name} passt zu ${tn}`);
+      if ((me.themes || []).includes(S.theme)) plus(3, `${me.name} ist typisch für ${theme().name}`);
+      if (r.method === 'frittieren' && S.type === 'fine') minus(6, 'Frittiertes im Fine Dining wirkt billig');
+    }
+    const pl = rPlating(r);
+    if (r.plating && r.plating !== 'standard') {
+      if ((pl.bad || []).includes(S.type)) minus(8, `„${pl.name}“ passt nicht zu deinem Betrieb`);
+      else if ((pl.fits || []).includes(S.type)) plus(3, `„${pl.name}“ passt zu deinem Betrieb`);
+    }
+    if (r.side2 && P(r.side2)) {
+      const s1 = P(r.side), s2 = P(r.side2);
+      if (r.side2 === r.side) minus(10, 'Zweimal dieselbe Beilage');
+      else if (s1 && s1.kind === s2.kind && ['kartoffel', 'reis', 'nudel', 'brot'].includes(s2.kind)) minus(6, `Zwei Sättigungsbeilagen (${GD.kindNames[s2.kind]})`);
+      else if ((GD.sideFits[m.tag] || []).includes(s2.kind)) plus(5, `${s2.name} ergänzt das Gericht`);
+      else minus(8, `${s2.name} passt als zweite Beilage nicht`);
+    }
+    const mm = rMul(r, r.main);
+    if (mm <= 0.5) minus(5, 'Sehr kleine Hauptkomponente');
+    if (r.size === 'L' && S.type === 'fine') minus(4, 'Fine-Dining-Gäste erwarten feine, kleinere Portionen');
+    if (r.size === 'S' && r.cat === 'H' && ['fastfood', 'imbiss'].includes(S.type)) minus(3, 'Kleine Hauptgerichte machen hier nicht satt');
+    const n = recipeParts(r).length + Object.keys(r.spices || {}).length;
+    if (n > 13) minus(6, 'Sehr viele Komponenten – wirkt überladen');
+    return sc;
+  }
   function recipeHarmony(r) {
     const m = P(r.main), sd = P(r.side), sa = GD.sauces[r.sauce], notes = [];
-    if (!m || !sd || !sa) return { score: 0, notes: [['-', 'Rezept unvollständig']] };
+    if (!m || !sd || !sa) return { score: 0, notes: [['-', 'Rezept unvollständig']], taste: null };
     const tn = GD.tagNames[m.tag] || m.name;
     let sc = 45;
-    if (sa.fits.includes(m.tag)) { sc += 25; notes.push(['+', `${sa.name} passt zu ${tn}`]); }
+    if (sa.none) {
+      const dry = ['rind', 'schwein', 'gefluegel', 'lamm', 'wild', 'pasta'].includes(m.tag) && r.method !== 'schmoren';
+      if (dry) { sc += 8; notes.push(['-', 'Ohne Sauce wirkt das schnell trocken']); }
+      else { sc += 20; notes.push(['+', 'Kommt ohne Sauce gut aus']); }
+    } else if (sa.fits.includes(m.tag)) { sc += 25; notes.push(['+', `${sa.name} passt zu ${tn}`]); }
     else { sc -= 20; notes.push(['-', `${sa.name} passt nicht zu ${tn}`]); }
-    if (!!sa.sweet !== (m.tag === 'dessert')) { sc -= 25; notes.push(['-', m.tag === 'dessert' ? 'Herzhafte Sauce zu einer Süßspeise' : 'Süße Sauce zu einem herzhaften Gericht']); }
+    if (!sa.none && !!sa.sweet !== (m.tag === 'dessert')) { sc -= 25; notes.push(['-', m.tag === 'dessert' ? 'Herzhafte Sauce zu einer Süßspeise' : 'Süße Sauce zu einem herzhaften Gericht']); }
     if ((GD.sideFits[m.tag] || []).includes(sd.kind)) { sc += 15; notes.push(['+', `${sd.name} ist eine passende Beilage`]); }
     else { sc -= 20; notes.push(['-', `${sd.name} passt als Beilage nicht zu ${tn}`]); }
     if (r.side === r.main) { sc -= 15; notes.push(['-', 'Hauptbestandteil und Beilage sind dasselbe']); }
@@ -304,18 +435,33 @@ const Engine = (() => {
     if (r.cat === 'D' && m.tag !== 'dessert') { sc -= 20; notes.push(['-', 'Als Dessert ungewöhnlich']); }
     if (r.cat !== 'D' && m.tag === 'dessert') { sc -= 15; notes.push(['-', 'Süßspeise als herzhafter Gang']); }
     for (const e of r.extras || []) {
-      const x = P(e);
+      const x = P(e); if (!x) continue;
       if (m.tag === 'dessert' && x.cat === 'fleisch') { sc -= 15; notes.push(['-', `${x.name} im Dessert?`]); }
       else if (x.prestige) { sc += 3; notes.push(['+', `${x.name} wertet das Gericht auf`]); }
       else sc += 1;
     }
-    return { score: U.clamp(sc, 0, 100), notes };
+    if ((r.extras || []).length > 3) sc -= ((r.extras || []).length - 3) * 1.5; // mehr als 3 Extras bringen kaum noch etwas
+    const se = seasoningHarmony(r, m, notes);
+    sc += se.sc + buildHarmony(r, m, notes);
+    return { score: U.clamp(sc, 0, 100), notes, taste: se.t };
   }
   function expectedPrice(r) {
     if (typeof r === 'string') r = recipe(r);
     const h = recipeHarmony(r).score;
-    return (GD.catBase[r.cat] + baseCost(r) * 2.6) * (0.8 + h / 100 * 0.2) * loc().priceTol * typ().priceMul * (1 + 0.05 * up('ambiente')) *
-      (decorFit() ? 1.04 : 1) * ({ bio: 1.05, regional: 1.03, discount: 0.98 }[S.supplier] || 1);
+    return (GD.catBase[r.cat] * (0.7 + 0.3 * rSize(r)) + baseCost(r) * 2.6) * (0.8 + h / 100 * 0.2) * loc().priceTol * typ().priceMul * (1 + 0.05 * up('ambiente')) *
+      (decorFit() ? 1.04 : 1) * ({ bio: 1.05, regional: 1.03, discount: 0.98 }[S.supplier] || 1) * (rMethod(r).price || 1) * (rPlating(r).price || 1);
+  }
+  /** Gästevorlieben je Gästetyp (Schärfe, Anrichtung …) */
+  function segTaste(r, seg, t) {
+    t = t || recipeHarmony(r).taste; if (!t) return 1;
+    let v = 1;
+    if (seg === 'familie') { if (t.scharf >= 3) v *= 0.55; if (r.method === 'frittieren') v *= 1.15; if (r.plating === 'modern') v *= 0.9; }
+    if (seg === 'senioren') { if (t.scharf >= 2.5) v *= 0.6; if (r.method === 'schmoren') v *= 1.15; if (r.plating === 'bowl') v *= 0.85; }
+    if (seg === 'studis') { if (t.scharf >= 2) v *= 1.15; if (r.plating === 'bowl') v *= 1.15; if (r.size === 'L') v *= 1.1; }
+    if (seg === 'business') { if (r.plating === 'modern') v *= 1.1; if (t.scharf >= 4) v *= 0.85; }
+    if (seg === 'paare') { if (r.plating === 'modern' || r.plating === 'sharing') v *= 1.1; }
+    if (seg === 'touristen') { const sp = Object.keys(r.spices || {}).filter(k => (theme().spices || []).includes(k)).length; if (sp) v *= 1.1; }
+    return v;
   }
   function activeRecipes() { return S.recipes.filter(r => r.on); }
 
@@ -602,9 +748,10 @@ const Engine = (() => {
 
   /* ================= Ernährung ================= */
   function dietOf(r) {
-    const parts = [P(r.main), P(r.side), ...(r.extras || []).map(P)], sa = GD.sauces[r.sauce] || {};
-    const veg = !parts.some(GD.isMeat) && !sa.meat;
-    return { veg, vegan: veg && !parts.some(GD.isAnimal) && !sa.animal };
+    const parts = [P(r.main), P(r.side), r.side2 && P(r.side2), ...(r.extras || []).map(P)].filter(Boolean), sa = GD.sauces[r.sauce] || {};
+    const sp = Object.keys(r.spices || {}).map(k => GD.spices[k]).filter(Boolean);
+    const veg = !parts.some(GD.isMeat) && !sa.meat && !sp.some(x => x.meat);
+    return { veg, vegan: veg && !parts.some(GD.isAnimal) && !sa.animal && !sp.some(x => x.animal) };
   }
   function dietCoverage() {
     const mains = activeRecipes().filter(r => r.cat === 'H');
@@ -658,11 +805,11 @@ const Engine = (() => {
   }
 
   /* ================= Gästeablauf ================= */
-  function chooseDish(cat, exclude, diet, budget) {
+  function chooseDish(cat, exclude, diet, budget, seg) {
     const opts = activeRecipes().filter(r => r.cat === cat && !exclude.includes(r.id) && dietOk(r, diet));
     if (!opts.length) return null;
     let tot = 0;
-    const w = opts.map(r => { const v = Math.pow(expectedPrice(r) * budget / r.price, 2.2) * (0.55 + recipeHarmony(r).score / 110); tot += v; return v; });
+    const w = opts.map(r => { const h = recipeHarmony(r); const v = Math.pow(expectedPrice(r) * budget / r.price, 2.2) * (0.55 + h.score / 110) * segTaste(r, seg, h.taste); tot += v; return v; });
     let x = Math.random() * tot;
     for (let k = 0; k < opts.length; k++) { x -= w[k]; if (x <= 0) return opts[k]; }
     return opts[opts.length - 1];
@@ -696,7 +843,7 @@ const Engine = (() => {
         const tried = [];
         let got = false, any = false;
         for (let tries = 0; tries < 12; tries++) {
-          const r = chooseDish(cat, tried, diet, budget);
+          const r = chooseDish(cat, tried, diet, budget, g.seg);
           if (r === null) break;
           any = true;
           if (canCook(r)) { cook(g, r, r.price, expectedPrice(r)); got = true; break; }
@@ -1384,6 +1531,8 @@ const Engine = (() => {
     if (S.recipes) for (const r of S.recipes) {
       if (!GD.sauces[r.sauce]) r.sauce = 'rahm';
       r.extras = (r.extras || []).filter(e => GD.products[e]);
+      if (r.side2 && !GD.products[r.side2]) r.side2 = null;
+      if (r.spices) for (const k in r.spices) if (!GD.spices[k]) delete r.spices[k];
     }
     if (S.recipes) return false;
     S.recipes = starterRecipes();
@@ -1502,18 +1651,25 @@ const Engine = (() => {
       if (!['H', 'V', 'D'].includes(o.cat)) return { ok: false, msg: 'Bitte eine Kategorie wählen.' };
       if (!o.main || !P(o.main) || !P(o.main).por.m) return { ok: false, msg: 'Bitte einen Hauptbestandteil wählen.' };
       if (!o.side || !P(o.side) || !P(o.side).por.s) return { ok: false, msg: 'Bitte eine Beilage wählen.' };
-      if (!GD.sauces[o.sauce]) return { ok: false, msg: 'Bitte eine Sauce wählen.' };
-      const extras = (o.extras || []).filter(e => P(e) && P(e).por.x).slice(0, 3);
+      if (!GD.sauces[o.sauce]) return { ok: false, msg: 'Bitte eine Sauce wählen (oder „Ohne Sauce“).' };
+      const side2 = o.side2 && P(o.side2) && P(o.side2).por.s ? o.side2 : null;
+      const extras = [...new Set(o.extras || [])].filter(e => P(e) && P(e).por.x).slice(0, GD.maxExtras);
+      const spices = {};
+      for (const k of Object.keys(o.spices || {}).slice(0, GD.maxSpices)) if (GD.spices[k]) spices[k] = U.clamp(Math.round(o.spices[k]) || 1, 1, 3);
+      const used = [o.main, o.side, side2, ...extras].filter(Boolean), mul = {};
+      for (const k of used) { const v = o.mul && o.mul[k]; if (v && v !== 1 && GD.amountSteps.includes(v)) mul[k] = v; }
+      const fields = { name, cat: o.cat, main: o.main, side: o.side, side2, sauce: o.sauce, extras, spices, mul,
+        size: GD.sizes[o.size] ? o.size : 'M', method: GD.methods[o.method] ? o.method : 'standard', plating: GD.platings[o.plating] ? o.plating : 'standard' };
       let r = o.id && recipe(o.id);
       if (!r) {
         if (S.recipes.length >= GD.maxRecipes) return { ok: false, msg: `Maximal ${GD.maxRecipes} Rezepte. Lösche zuerst eines.` };
         r = { id: U.id(), on: activeRecipes().length < GD.maxOnMenu, price: 0 };
         S.recipes.push(r);
-        Object.assign(r, { name, cat: o.cat, main: o.main, side: o.side, sauce: o.sauce, extras });
+        Object.assign(r, fields);
         r.price = nicePrice(expectedPrice(r));
         log('good', `📝 Neues Rezept „${name}“ erstellt${r.on ? ' und auf die Karte gesetzt' : ''}.`);
       } else {
-        Object.assign(r, { name, cat: o.cat, main: o.main, side: o.side, sauce: o.sauce, extras });
+        Object.assign(r, fields);
       }
       return { ok: true, id: r.id };
     },
@@ -1617,7 +1773,7 @@ const Engine = (() => {
     on: fn => listeners.push(fn),
     info: {
       windowsFor, isOpen, acceptsGuests, nextChange, weeklyHours, coverage, staffHours, isSick, seatsTotal, seatsUsed,
-      demandPerHour, expectedPrice, recipeIng, recipeCost, recipeTime, recipeHarmony, sauceCost, prestige, inSeason, activeRecipes, recipe, roundQty, stockQty, pendingQty, capacity, usedCapacity, ingPrice, shelfDays, avgUsage,
+      demandPerHour, expectedPrice, recipeIng, recipeParts, tasteProfile, tasteWord, spiceCost, segTaste, recipeCost, recipeTime, recipeHarmony, sauceCost, prestige, inSeason, activeRecipes, recipe, roundQty, stockQty, pendingQty, capacity, usedCapacity, ingPrice, shelfDays, avgUsage,
       recommendTargets, usagePerGuest, capacityKg: capacity, estGuestsPerDay, marketWage, terraceActive, weatherMul, priceDemandMul,
       repMul, marketingMul, noveltyMul, effectMul, canCook, CONTRACTS, WEATHER_NAMES, nextDelivery, pendingCool,
       ctx: () => ctx || computeCtx(S.time), isHot, theme, loc, diff, typ, curve: dayCurve, creditLimit, loanOffer,
