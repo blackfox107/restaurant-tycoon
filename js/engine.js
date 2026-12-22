@@ -4,8 +4,11 @@
    ========================================================= */
 'use strict';
 
+const HM = Object.create(null);   // Zwischenspeicher für „HH:MM“ → Minuten
 const U = {
   MIN: 60000, HOUR: 3600000, DAY: 86400000,
+  /** Mitternacht des Tages von t (+ n Kalendertage) – auch über die Zeitumstellung hinweg richtig */
+  day0(t, n = 0, min = 0) { const d = new Date(t); return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n, 0, min).getTime(); },
   rnd: (a, b) => a + Math.random() * (b - a),
   rint: (a, b) => Math.floor(a + Math.random() * (b - a + 1)),
   pick: arr => arr[Math.floor(Math.random() * arr.length)],
@@ -23,7 +26,7 @@ const U = {
     return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
   },
   mod(t) { const d = new Date(t); return d.getHours() * 60 + d.getMinutes(); },
-  hm(s) { const [h, m] = String(s).split(':').map(Number); return (h || 0) * 60 + (m || 0); },
+  hm(s) { let v = HM[s]; if (v === undefined) { const [h, m] = String(s).split(':').map(Number); v = HM[s] = (h || 0) * 60 + (m || 0); } return v; },
   fmtHM(m) { m = Math.round(m); return String(Math.floor(m / 60) % 24).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); },
   eur(v, dec = 2) {
     return (v < 0 ? '−' : '') + Math.abs(v).toLocaleString('de-DE', { minimumFractionDigits: dec, maximumFractionDigits: dec }) + ' €';
@@ -56,12 +59,18 @@ const Engine = (() => {
   const P = k => GD.products[k];
   const recipe = id => S.recipes.find(r => r.id === id);
   const up = k => S.upgrades[k] || 0;
+  const X = () => (typeof Extras !== 'undefined' ? Extras : null);
+  /** Gerät/Extra vorhanden und gerade nicht defekt */
+  const gear = k => !!(S.gear && S.gear[k]) && !(S.gearOff && S.gearOff[k] > S.time);
+  const trait = (s, k) => !!s.traits && s.traits.includes(k);
+  const skill = k => (S.boss && S.boss.skills && S.boss.skills[k]) || 0;
+  function emit(kind, data) { if (!silent) listeners.forEach(fn => { try { fn(kind, data); } catch (e) { console.warn(e); } }); }
 
   function log(type, text, t) {
     S.log.unshift({ t: t || S.time, type, text });
-    if (S.log.length > 250) S.log.length = 250;
-    if (silent && S.offline) S.offline.events.push(text);
-    listeners.forEach(fn => fn('log', { type, text }));
+    if (S.log.length > 160) S.log.length = 160;
+    if (silent && S.offline) S.offline.events.push({ type, text });
+    emit('log', { type, text });
   }
 
   function money(amount, cat, text, ledger = true) {
@@ -69,7 +78,7 @@ const Engine = (() => {
     if (amount < 0 && cat) S.today.costs[cat] = (S.today.costs[cat] || 0) - amount;
     if (ledger && text) {
       S.ledger.unshift({ t: S.time, text, amount });
-      if (S.ledger.length > 300) S.ledger.length = 300;
+      if (S.ledger.length > 240) S.ledger.length = 240;
     }
   }
 
@@ -80,10 +89,10 @@ const Engine = (() => {
   }
   function effectMul(kind, key) {
     let m = 1;
-    for (const e of S.effects) if (e.kind === kind && e.until > S.time && (!key || !e.key || e.key === key)) m *= e.value;
+    for (const e of S.effects) if (e.kind === kind && e.until > S.time && (e.from || 0) <= S.time && (!key || !e.key || e.key === key)) m *= e.value;
     return m;
   }
-  function hasEffect(kind) { return S.effects.some(e => e.kind === kind && e.until > S.time); }
+  function hasEffect(kind) { return S.effects.some(e => e.kind === kind && e.until > S.time && (e.from || 0) <= S.time); }
 
   /* ================= Öffnungszeiten ================= */
   function windowsFor(dayIdx) {
@@ -146,31 +155,49 @@ const Engine = (() => {
   const CONTRACTS = {
     vollzeit: { name: 'Vollzeit', hours: 40, share: GD.employerShare },
     teilzeit: { name: 'Teilzeit', hours: 20, share: GD.employerShare },
-    minijob:  { name: 'Minijob',  hours: 10, share: 0.30 }
+    minijob:  { name: 'Minijob',  hours: 10, share: 0.30 },
+    azubi:    { name: 'Ausbildung', hours: GD.azubi.hours, share: GD.employerShare }
   };
 
   function marketWage(role, skill) {
     return GD.roles[role].baseWage * loc().wageMul * (0.82 + skill / 220);
   }
-  function genApplicant(role) {
+  function genApplicant(role, opt = {}) {
     if (!role) { const r = Math.random(); role = r < 0.36 ? 'koch' : r < 0.7 ? 'kellner' : r < 0.85 ? 'spueler' : r < 0.92 ? 'bar' : 'chef'; }
     const emp = typeof Marketing !== 'undefined' && S ? Marketing.employerScore(S) : 45;
-    const skill = Math.round(U.clamp(12 + (Math.random() + Math.random() + Math.random()) / 3 * 82 + (emp - 45) / 3 + (role === 'chef' ? 18 : 0), 8, 99));
-    const wage = Math.max(GD.minWage, Math.round((marketWage(role, skill) * (1 - (emp - 50) / 800) + U.rnd(-0.7, 0.9)) * 10) / 10);
-    return {
-      id: U.id(), name: U.pick(GD.firstNames) + ' ' + U.pick(GD.lastNames), role, skill, wage,
-      mot: Math.round(U.clamp(U.rint(60, 86) + (emp - 45) / 5, 40, 98)), contract: 'vollzeit', expires: S.time + U.rint(2, 6) * DAY
+    const azubi = opt.azubi !== undefined ? opt.azubi : ((role === 'koch' || role === 'kellner') && !opt.plain && Math.random() < 0.12);
+    const sk = azubi ? U.rint(...GD.azubi.start) : Math.round(U.clamp(12 + (Math.random() + Math.random() + Math.random()) / 3 * 82 + (emp - 45) / 3 + (role === 'chef' ? 18 : 0), 8, 99));
+    const traits = rollTraits(role, azubi);
+    let f = 1; for (const k of traits) f *= GD.traits[k].wage;
+    const wage = azubi ? GD.azubi.wage : Math.max(GD.minWage, Math.round((marketWage(role, sk) * f * (1 - (emp - 50) / 800) + U.rnd(-0.7, 0.9)) * 10) / 10);
+    const a = {
+      id: U.id(), name: U.pick(GD.firstNames) + ' ' + U.pick(GD.lastNames), role, skill: sk, wage, traits,
+      mot: Math.round(U.clamp(U.rint(60, 86) + (emp - 45) / 5, 40, 98)), contract: azubi ? 'azubi' : 'vollzeit', expires: S.time + U.rint(2, 6) * DAY
     };
+    if (azubi) a.azubi = true;
+    return a;
+  }
+  /** 0–2 Eigenschaften, passend zur Rolle und ohne Widersprüche */
+  function rollTraits(role, azubi) {
+    const out = [], r = Math.random(), n = azubi ? 1 : r < 0.2 ? 0 : r < 0.8 ? 1 : 2;
+    for (let i = 0; i < n; i++) {
+      const pool = Object.keys(GD.traits).filter(k => GD.traits[k].roles.includes(role) && !out.includes(k) &&
+        !(k === 'robust' && out.includes('anfaellig')) && !(k === 'anfaellig' && out.includes('robust')) && !(k === 'flink' && out.includes('spaet')));
+      const good = pool.filter(k => GD.traits[k].good), bad = pool.filter(k => !GD.traits[k].good);
+      const src = Math.random() < 0.72 || !bad.length ? good : bad;
+      if (src.length) out.push(U.pick(src));
+    }
+    return out;
   }
   function staffHours(s) {
-    const base = CONTRACTS[s.contract || 'vollzeit'].hours;
-    return S.overtime ? Math.min(48, base * 1.2) : base;
+    const base = (CONTRACTS[s.contract] || CONTRACTS.vollzeit).hours;
+    return S.overtime && s.contract !== 'azubi' ? Math.min(48, base * 1.2) : base;
   }
   /** Anteil der Öffnungszeit, den diese Person abdeckt (Schichtplan-Abstraktion) */
   function coverage(s) {
     const wh = weeklyHours();
     if (wh <= 0) return 0;
-    return U.clamp(staffHours(s) / wh, 0, 1);
+    return U.clamp(staffHours(s) / wh, 0, 1) * (trait(s, 'spaet') ? 0.92 : 1);
   }
   function isSick(s, t) { return s.sickUntil && s.sickUntil > t; }
   function onVacation(s, t) { return !!(s.vacUntil && s.vacUntil > t && (s.vacFrom || 0) <= t); }
@@ -178,25 +205,38 @@ const Engine = (() => {
   function inProbation(s) { return S.time - (s.hired || S.startTime) < GD.probationDays * DAY; }
   function vacProRata(t) { const d = new Date(t), end = new Date(d.getFullYear() + 1, 0, 1).getTime(); return Math.round(GD.vacationDays * (end - t) / (365 * DAY)); }
 
+  /** Fällt ein ganzer Posten aus (krank, Urlaub, gekündigt), springt eine Aushilfe ein – abschaltbar, teurer als eigenes Personal */
+  function tempsNow(t, helper) {
+    if (S.tempOn === false || S.staff.length < 2 || !GD.temp) return [];
+    return ['koch', 'kellner'].filter(r => !(helper && helper.role === r) && !S.staff.some(s => (s.role === r || (r === 'koch' && s.role === 'chef')) && !isAway(s, t)));
+  }
   function computeCtx(t) {
     const c = { cooks: 0, cookSkill: 0, cookSlots: 0, cookSpeed: 0, waiters: 0, waiterSkill: 0, serviceCap: 0,
-                washers: 0, washCap: 0, chef: 0, chefSkill: 0, chefBonus: 0, bar: 0, staffTime: staffTimeAt(t), wh: weeklyHours() };
+                washers: 0, washCap: 0, chef: 0, chefSkill: 0, chefBonus: 0, bar: 0, save: 0, sweet: 0, lang: 0, warm: 0, staffTime: staffTimeAt(t), wh: weeklyHours() };
     if (!c.staffTime) return c;
     let cw = 0, ww = 0;
-    for (const s of S.staff) {
+    const helper = X() && Extras.helper(S, t), orga = 1 + 0.015 * skill('orga');
+    c.temps = tempsNow(t, helper);
+    const crew = helper || c.temps.length ? S.staff.concat(helper || [], c.temps.map(role => ({ temp: true, role, skill: GD.temp.skill, mot: 75, traits: [] }))) : S.staff;
+    for (const s of crew) {
       if (isAway(s, t)) continue;
-      const cov = coverage(s);
+      const cov = s.boss || s.temp ? 1 : coverage(s);
       if (cov <= 0) continue;
-      const mf = 0.72 + 0.28 * s.mot / 100;
+      const mf = (0.72 + 0.28 * s.mot / 100) * (trait(s, 'flink') ? 1.12 : 1) * orga;
+      const care = trait(s, 'sorgfalt') ? 10 : 0;
       if (s.role === 'koch' || s.role === 'chef') {
-        c.cooks += cov; cw += cov; c.cookSkill += s.skill * cov;
+        c.cooks += cov; cw += cov; c.cookSkill += (s.skill + care) * cov;
+        if (trait(s, 'sparsam')) c.save = Math.min(0.05, c.save + 0.04 * cov);
+        if (trait(s, 'suess')) c.sweet = Math.min(9, c.sweet + 9 * cov);
         c.cookSlots += (4 + s.skill / 25) * cov * mf;
         c.cookSpeed += (0.75 + s.skill / 200) * cov * mf;
         if (s.role === 'chef') { c.chef += cov; c.chefSkill = Math.max(c.chefSkill, s.skill); }
       } else if (s.role === 'bar') {
         c.bar += cov; c.serviceCap += 4 * cov * mf;
+        if (trait(s, 'sprachen')) c.lang = 1;
       } else if (s.role === 'kellner') {
-        c.waiters += cov; ww += cov; c.waiterSkill += s.skill * cov;
+        c.waiters += cov; ww += cov; c.waiterSkill += (s.skill + care + (trait(s, 'herzlich') ? 12 : 0)) * cov;
+        if (trait(s, 'herzlich')) c.warm = Math.min(1, c.warm + cov); if (trait(s, 'sprachen')) c.lang = 1;
         c.serviceCap += (14 + s.skill / 8) * cov * mf;
       } else {
         c.washers += cov;
@@ -216,6 +256,7 @@ const Engine = (() => {
     }
     c.serviceCap *= typ().service;
     if (up('kasse')) c.serviceCap *= 1.25;
+    if (gear('terminal') && GD.gear.terminal.types.includes(S.type)) c.serviceCap *= 1.4;
     if (S.dirty > 90) { c.serviceCap *= 0.8; }
     if (isHot() && !up('klima')) { c.cookSpeed *= 0.9; c.serviceCap *= 0.92; }
     return c;
@@ -270,6 +311,18 @@ const Engine = (() => {
   const rPlating = r => GD.platings[r.plating] || GD.platings.standard;
   const rMul = (r, k) => (r.mul && r.mul[k]) || 1;
   const isSweet = r => r.cat === 'D' || (P(r.main) && P(r.main).tag === 'dessert');
+  /* Zwischenspeicher je Rezept: gilt, bis sich Rezepte, Geräte oder Einrichtung ändern (spart auf dem Handy viel Rechenzeit) */
+  let cfgVer = 1, cfgSig = ''; const rCache = new WeakMap();
+  function cached(r, key, fn) {
+    if (!r.id) return fn();
+    let c = rCache.get(r);
+    if (!c || c.v !== cfgVer) { c = { v: cfgVer }; rCache.set(r, c); }
+    return key in c ? c[key] : (c[key] = fn());
+  }
+  function checkCfg() {
+    const s = [up('ambiente'), S.decor, S.supplier, Object.keys(S.gear || {}).filter(gear).join(), (S.award || {}).n, S.recipes.length, S.theme].join('|');
+    if (s !== cfgSig) { cfgSig = s; cfgVer++; }
+  }
   /** Alle Bestandteile mit Rolle und Menge pro Portion */
   function recipeParts(r) {
     const f = GD.catFactor[r.cat] || 1, z = rSize(r), out = [];
@@ -281,9 +334,7 @@ const Engine = (() => {
     return out;
   }
   function recipeIng(r) {
-    const u = {};
-    for (const x of recipeParts(r)) u[x.k] = (u[x.k] || 0) + x.q;
-    return u;
+    return cached(r, 'ing', () => { const u = {}; for (const x of recipeParts(r)) u[x.k] = (u[x.k] || 0) + x.q; return u; });
   }
   function spiceCost(r) {
     const f = (GD.catFactor[r.cat] || 1) * rSize(r); let c = 0;
@@ -306,11 +357,12 @@ const Engine = (() => {
     for (const k in u) c += u[k] * P(k).price;
     return c;
   }
-  function recipeTime(r) {
+  const recipeTime = r => cached(r, 'time', () => recipeTimeRaw(r));
+  function recipeTimeRaw(r) {
     const m = P(r.main), sd = P(r.side), s2 = r.side2 && P(r.side2);
     const spN = Object.keys(r.spices || {}).length;
     return Math.max(2, ((m.t || 8) * (r.cat === 'H' ? 1 : 0.65) * (rMethod(r).time || 1) * (0.85 + rSize(r) * 0.15) + (sd ? (sd.t || 3) * 0.25 : 0) + (s2 ? (s2.t || 3) * 0.25 + 0.5 : 0) +
-      2 + (r.extras || []).length + spN * 0.2 + (rPlating(r).time || 0)) * typ().prep);
+      2 + (r.extras || []).length + spN * 0.2 + (rPlating(r).time || 0)) * typ().prep * (X() ? Extras.timeMul(r) : 1));
   }
   function prestige(r) {
     let p = 0; for (const k of [r.main, ...(r.extras || [])]) p += (P(k) && P(k).prestige) || 0;
@@ -416,7 +468,8 @@ const Engine = (() => {
     if (n > 13) minus(6, 'Sehr viele Komponenten – wirkt überladen');
     return sc;
   }
-  function recipeHarmony(r) {
+  const recipeHarmony = r => cached(r, 'harm', () => recipeHarmonyRaw(r));
+  function recipeHarmonyRaw(r) {
     const m = P(r.main), sd = P(r.side), sa = GD.sauces[r.sauce], notes = [];
     if (!m || !sd || !sa) return { score: 0, notes: [['-', 'Rezept unvollständig']], taste: null };
     const tn = GD.tagNames[m.tag] || m.name;
@@ -447,10 +500,16 @@ const Engine = (() => {
   }
   function expectedPrice(r) {
     if (typeof r === 'string') r = recipe(r);
+    return cached(r, 'exp', () => expectedPriceRaw(r));
+  }
+  function expectedPriceRaw(r) {
     const h = recipeHarmony(r).score;
     return (GD.catBase[r.cat] * (0.7 + 0.3 * rSize(r)) + baseCost(r) * 2.6) * (0.8 + h / 100 * 0.2) * loc().priceTol * typ().priceMul * (1 + 0.05 * up('ambiente')) *
-      (decorFit() ? 1.04 : 1) * ({ bio: 1.05, regional: 1.03, discount: 0.98 }[S.supplier] || 1) * (rMethod(r).price || 1) * (rPlating(r).price || 1);
+      (decorFit() ? 1.04 : 1) * ({ bio: 1.05, regional: 1.03, discount: 0.98 }[S.supplier] || 1) * (rMethod(r).price || 1) * (rPlating(r).price || 1) *
+      (X() ? Extras.priceMul(r) : 1) * (1 + 0.03 * ((S.award || {}).n || 0));
   }
+  /** Empfehlung des Tages */
+  const isSpecial = id => !!(S.special && S.special.id === id && S.special.day === S.dayKey);
   /** Gästevorlieben je Gästetyp (Schärfe, Anrichtung …) */
   function segTaste(r, seg, t) {
     t = t || recipeHarmony(r).taste; if (!t) return 1;
@@ -505,13 +564,14 @@ const Engine = (() => {
     const days = (S.time - S.startTime) / DAY;
     return days < 21 ? 1 + 0.3 * (1 - days / 21) : 1;
   }
+  const crowd = () => (loc().crowd && loc().crowd[S.type]) || 1;
   /** erwartete Gäste pro Stunde (ohne Kapazitätsgrenze) */
   function demandPerHour(t) {
     const d = new Date(t), h = d.getHours(), m = d.getMinutes();
     const C = dayCurve(), c0 = C[h], c1 = C[(h + 1) % 24];
     const curve = c0 + (c1 - c0) * (m / 60);
-    return loc().peak * curve * seasonMul(t) * holidayMul(t) * weatherMul() * repMul() *
-      priceDemandMul() * menuMul() * marketingMul() * noveltyMul() * effectMul('demand') * specialsMul(t) * supplierMul();
+    return loc().peak * crowd() * curve * seasonMul(t) * holidayMul(t) * weatherMul() * repMul() *
+      priceDemandMul() * menuMul() * marketingMul() * noveltyMul() * effectMul('demand') * specialsMul(t) * supplierMul() * segGain(t) * (X() ? Extras.demand(S, t) : 1);
   }
   /** Mittagstisch und Happy Hour locken zusätzliche Gäste an */
   function specialsMul(t) {
@@ -552,6 +612,7 @@ const Engine = (() => {
     const used = new Set();
     for (const g of S.groups) if (g.tables) g.tables.forEach(id => used.add(id));
     for (const r of S.res || []) if (r.state === 'held' && r.tables) r.tables.forEach(id => used.add(id));
+    for (const b of S.scheduled || []) if (b.tables) b.tables.forEach(id => used.add(id));
     const terrOn = terraceActive();
     return tables().filter(t => !used.has(t.id) && (!t.terr || terrOn));
   }
@@ -573,6 +634,14 @@ const Engine = (() => {
     if (pair) { g.tables = pair.ids; g.seats = pair.sum; return true; }
     return false;
   }
+  /** Nach dem Umstellen der Tische: alle Gäste, die schon sitzen, bekommen passende neue Plätze */
+  function reseat() {
+    const sit = S.groups.filter(g => g.state !== 'wait' && !g.takeaway);
+    for (const g of sit) g.tables = [];
+    for (const r of S.res || []) if (r.state === 'held') { r.state = 'open'; r.tables = null; }
+    for (const b of S.scheduled || []) b.tables = null;
+    for (const g of sit.sort((a, b) => b.size - a.size)) if (!assignTable(g)) g.seats = seatsNeeded(g.size);
+  }
   function seatsNeeded(size) { return size <= 2 ? 2 : size <= 4 ? 4 : size <= 6 ? 6 : Math.ceil(size / 2) * 2; }
   function randomGroupSize() {
     const r = Math.random();
@@ -586,12 +655,13 @@ const Engine = (() => {
     if (S.location === 'kueste' && (p.tag === 'fisch' || p.tag === 'meeres')) v *= 0.7;
     if (p.season && !p.season.includes(new Date(S.time).getMonth())) v *= p.off;
     if (p.cat !== 'drinks') v *= sup().price;
-    return v;
+    else if (k === 'getr_bier' && gear('zapfanlage')) v *= 0.85;
+    return v * (1 - 0.01 * skill('handel'));
   }
   function inSeason(k) { const p = P(k); return !p.season || p.season.includes(new Date(S.time).getMonth()); }
   function shelfDays(k) {
     const ig = P(k);
-    return ig.shelf * (ig.cool && up('kuehlraum') ? 1.5 : 1) * (ig.cat === 'drinks' ? 1 : sup().shelf);
+    return ig.shelf * (ig.cool && up('kuehlraum') ? 1.5 : 1) * (ig.cat === 'drinks' ? 1 : sup().shelf * (ig.cool && gear('vakuum') ? 1.25 : 1));
   }
   function stockQty(k) { let q = 0; for (const b of S.stock[k] || []) q += b.q; return q; }
   function pendingQty(k) { let q = 0; for (const o of S.orders) if (o.key === k) q += o.qty; return q; }
@@ -627,11 +697,10 @@ const Engine = (() => {
     return true;
   }
   function nextDelivery(t) {
-    const d = new Date(t);
-    let day = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 7, 0, 0).getTime();
-    if (U.mod(t) >= 22 * 60 || t >= day) day += DAY;
-    while (new Date(day).getDay() === 0) day += DAY; // sonntags keine Lieferung
-    return day;
+    let n = 0;
+    if (U.mod(t) >= 22 * 60 || t >= U.day0(t, 0, 420)) n++;
+    while (new Date(U.day0(t, n, 420)).getDay() === 0) n++; // sonntags keine Lieferung
+    return U.day0(t, n, 420);
   }
   function roundQty(k, q) { return P(k).unit === 'Stk' || P(k).unit === 'Getränk' ? Math.ceil(q - 1e-9) : Math.round(q * 1000) / 1000; }
   function orderStock(k, qty, express) {
@@ -657,10 +726,10 @@ const Engine = (() => {
     let q = 0; for (const o of S.orders) if (P(o.key) && P(o.key).cool === cool) q += o.qty * P(o.key).w; return q;
   }
   function avgUsage(k) {
-    const h = S.history.filter(d => d.guests > 0).slice(-7);
+    const h = S.history.filter(d => d.guests > 0 && d.usage).slice(-7);
     if (!h.length) return null;
-    let s = 0; for (const d of h) s += (d.usage && d.usage[k]) || 0;
-    return s / h.length;
+    let s = 0, w = 0; for (const d of h) { s += d.usage[k] || 0; w += d.w || 1; }   // auf einen durchschnittlichen Tag umgerechnet
+    return s / Math.max(0.3, w);
   }
   /** Bedarf pro Gast je Produkt laut aktiver Karte */
   function usagePerGuest() {
@@ -679,17 +748,40 @@ const Engine = (() => {
     const sumCurve = dayCurve().reduce((a, b) => a + b, 0) * 0.85;
     const l = loc();
     const del = S.delivery && S.delivery.on ? 1 + (GD.deliveryShare[S.location] || 0.1) * (GD.deliveryType[S.type] ?? 1) * 0.7 : 1;
-    return Math.min(seatsTotal() * 5 / Math.max(0.3, 1 - typ().takeaway) / typ().stay, l.peak * typ().demand * sumCurve * l.seasons[new Date(S.time).getMonth()] * repMul() * 1.05) * del;
+    return Math.min(seatsTotal() * 5 / Math.max(0.3, 1 - typ().takeaway) / typ().stay, l.peak * crowd() * typ().demand * sumCurve * l.seasons[new Date(S.time).getMonth()] * repMul() * noveltyMul() *
+      U.clamp(menuMul() * priceDemandMul() * marketingMul() * (X() ? Extras.demand(S, S.time) : 1), 0.4, 2) * 1.02) * del;
+  }
+  /** Erwartete Gäste eines Kalendertags im Verhältnis zum Durchschnitt aller offenen Tage (1 = normaler Tag) */
+  function dayWeight(t) {
+    const d = new Date(t).getDay(); if (!windowsFor(d).length) return 0;
+    let s = 0, n = 0; for (let i = 0; i < 7; i++) if (windowsFor(i).length) { s += loc().weekday[i]; n++; }
+    const h = GD.holidayOn(new Date(t));
+    return loc().weekday[d] / (s / n) * (h ? U.clamp(h.mul, 0.7, 1.6) : 1);
+  }
+  /** Anteil des heutigen Geschäfts, der ab t noch kommt */
+  function restOfDay(t) {
+    const C = dayCurve(), m0 = U.mod(t); let all = 0, rest = 0;
+    for (const w of windowsFor(new Date(t).getDay())) for (let m = w[0]; m < w[1]; m += 30) { const v = C[Math.floor(m / 60) % 24]; all += v; if (m >= m0) rest += v; }
+    return all ? rest / all : 0;
+  }
+  /** So viele Durchschnittstage muss der Bestand halten: bis zur übernächsten Lieferung (sonntags kommt keine!) */
+  function coverDays(t) {
+    const l1 = nextDelivery(t), l2 = nextDelivery(U.day0(l1, 0, 21 * 60));
+    let sum = restOfDay(t) * dayWeight(t);
+    for (let n = 1; U.day0(t, n) < U.day0(l2); n++) sum += dayWeight(U.day0(t, n, 720));
+    return Math.max(1, sum);
   }
   function recommendTargets() {
-    const upg = usagePerGuest(), est = estGuestsPerDay();
+    const upg = usagePerGuest(), est = estGuestsPerDay(), cover = coverDays(S.time);
     const t = {};
     for (const k in GD.products) {
       const hist = avgUsage(k);
-      const daily = hist !== null && S.history.length >= 3 && upg[k] ? Math.max(hist, (upg[k] || 0) * est * 0.5) : (upg[k] || 0) * est;
-      const ig = P(k);
-      const days = Math.min(ig.cool ? 2 : 4, shelfDays(k) * 0.6);
-      if (daily > 0.0001) t[k] = roundQty(k, Math.max(daily * days * 1.15, ig.unit === 'Stk' ? 1 : 0.05));
+      const plan = (upg[k] || 0) * est, n = Math.min(5, S.history.length);   // in den ersten Tagen zählt vor allem die Schätzung
+      const daily = hist !== null && upg[k] ? Math.max((hist * n + plan * (5 - n)) / 5, plan * 0.45) : plan;
+      if (!(daily > 0.0001)) continue;
+      const ig = P(k), long = shelfDays(k) > 9;
+      const days = Math.min(cover * 1.12 + 0.3 + (long ? 1.5 : 0), Math.max(1.4, shelfDays(k) * 1.05));
+      t[k] = roundQty(k, Math.max(daily * days, ig.unit === 'Stk' ? 1 : 0.05));
     }
     return t;
   }
@@ -700,21 +792,25 @@ const Engine = (() => {
       for (const k in rec) S.auto.target[k] = rec[k];
       for (const k in S.auto.target) if (!(k in rec)) S.auto.target[k] = 0;
     }
-    const lines = [];
-    for (const k in S.auto.target) {
-      if (!P(k)) continue;
-      const target = S.auto.target[k] || 0;
-      const need = roundQty(k, target - stockQty(k) - pendingQty(k));
-      if (need > (P(k).unit === 'Stk' ? 0 : 0.02)) {
-        const r = orderStock(k, need, false);
-        if (r.ok) lines.push(`${U.qty(k, need)} ${P(k).name}`);
-      }
+    // Knappste Ware zuerst – ist das Lager fast voll, wird wenigstens ein Teil bestellt
+    const list = Object.keys(S.auto.target).filter(P).map(k => { const have = stockQty(k) + pendingQty(k); return { k, need: roundQty(k, S.auto.target[k] - have), lvl: have / (S.auto.target[k] || 1) }; })
+      .filter(x => x.need > (P(x.k).unit === 'Stk' ? 0 : 0.02)).sort((a, b) => a.lvl - b.lvl);
+    let n = 0, sum = 0, tight = false;
+    for (const x of list) {
+      const p = P(x.k), free = capacity(p.cool) - usedCapacity(p.cool) - pendingCool(p.cool);
+      let q = x.need;
+      if (q * p.w > free) { tight = true; q = Math.floor(free / p.w * (p.unit === 'Stk' || p.unit === 'Getränk' ? 1 : 100)) / (p.unit === 'Stk' || p.unit === 'Getränk' ? 1 : 100); }
+      if (!(q > 0)) continue;
+      const r = orderStock(x.k, q, false);
+      if (r.ok) { n++; sum += r.cost; }
     }
-    if (lines.length) log('stock', 'Automatische Nachbestellung: ' + lines.join(', '));
+    S.auto.tight = tight ? S.time : 0;
+    if (n) log('stock', `Nachbestellt: ${n} Produkt${n > 1 ? 'e' : ''} für ${U.eur(sum, 0)}${tight ? ' – das Lager ist fast voll, nicht alles passte hinein' : ''}.`);
   }
 
   /* ================= Getränke ================= */
-  function drinkExp(k) { return GD.drinkCats[k].price * (typ().drinkPrice / 3.9) * loc().priceTol * (1 + 0.03 * up('ambiente')); }
+  function drinkExp(k) { return GD.drinkCats[k].price * (typ().drinkPrice / 3.9) * loc().priceTol * (1 + 0.03 * up('ambiente')) *
+    (k === 'kaffee' && gear('siebtraeger') ? 1.12 : k === 'wein' && gear('weinschrank') ? 1.1 : 1) * (k === 'bier' ? effectMul('beerPrice') : 1); }
   function happyNow(t) {
     const h = S.happy; if (!h || !h.on) return false;
     const m = U.mod(t), a = U.hm(h.from), b = U.hm(h.to) || 1440;
@@ -732,6 +828,7 @@ const Engine = (() => {
       else if (h >= 17) { if (dc.alc) v *= 1.4; if (k === 'kaffee') v *= 0.5; }
       if (sg[k]) v *= sg[k];
       if (dc.alc && happyNow(t)) v *= 1.5;
+      if (X()) v *= Extras.drinkMul(S, k, t);
       // Preisgefühl: deutlich zu teure Getränke werden seltener bestellt
       v *= U.clamp(Math.pow(drinkExp(k) / Math.max(0.3, drinkPriceNow(k, t)), 1.5), 0.2, 1.6);
       if (dc.bar && (!ctx || ctx.bar < 0.2)) v = 0;   // ohne Barkraft keine Cocktails
@@ -747,7 +844,8 @@ const Engine = (() => {
   }
 
   /* ================= Ernährung ================= */
-  function dietOf(r) {
+  const dietOf = r => cached(r, 'diet', () => dietOfRaw(r));
+  function dietOfRaw(r) {
     const parts = [P(r.main), P(r.side), r.side2 && P(r.side2), ...(r.extras || []).map(P)].filter(Boolean), sa = GD.sauces[r.sauce] || {};
     const sp = Object.keys(r.spices || {}).map(k => GD.spices[k]).filter(Boolean);
     const veg = !parts.some(GD.isMeat) && !sa.meat && !sp.some(x => x.meat);
@@ -782,7 +880,15 @@ const Engine = (() => {
   }
 
   /* ================= Gästetypen ================= */
-  function segWeights(t) {
+  /** Kinderecke, WLAN und Umbau bringen zusätzliche Gäste, nicht nur eine andere Mischung (halbe Wirkung auf die Gesamtzahl) */
+  let gainC = null;
+  function segGain(t) {
+    if (!X() || !S.gear || !(S.gear.kinderecke || S.gear.wlan || S.gear.rampe)) return 1;
+    const h = new Date(t).getHours(), key = U.dkey(t) + h + '|' + Object.keys(S.gear).length + '|' + Object.keys(S.gearOff || {}).length; if (gainC && gainC.key === key && gainC.S === S) return gainC.v;
+    const w = segWeights(t, true); let a = 0, b = 0; for (const k in w) { a += w[k]; b += w[k] * Extras.gearSeg(k, h); }
+    gainC = { S, key, v: a ? 1 + (b / a - 1) * 0.5 : 1 }; return gainC.v;
+  }
+  function segWeights(t, raw) {
     const d = new Date(t), h = d.getHours(), wd = d.getDay(), weekend = wd === 0 || wd === 6;
     const base = GD.segmentMix[S.location], tm = GD.segmentType[S.type] || {}, w = {};
     for (const k in GD.segments) {
@@ -793,6 +899,7 @@ const Engine = (() => {
       if (k === 'senioren') v *= h < 17 ? 1.3 : h >= 20 ? 0.5 : 1;
       if (k === 'touristen' && S.location === 'kueste') v *= loc().seasons[d.getMonth()];
       if (k === 'business' && lunchActive(t)) v *= 1.3;
+      if (!raw && X()) v *= Extras.segMul(S, k, t);
       w[k] = v;
     }
     return w;
@@ -809,7 +916,7 @@ const Engine = (() => {
     const opts = activeRecipes().filter(r => r.cat === cat && !exclude.includes(r.id) && dietOk(r, diet));
     if (!opts.length) return null;
     let tot = 0;
-    const w = opts.map(r => { const h = recipeHarmony(r); const v = Math.pow(expectedPrice(r) * budget / r.price, 2.2) * (0.55 + h.score / 110) * segTaste(r, seg, h.taste); tot += v; return v; });
+    const w = opts.map(r => { const h = recipeHarmony(r); const v = Math.pow(expectedPrice(r) * budget / r.price, 2.2) * (0.55 + h.score / 110) * segTaste(r, seg, h.taste) * (isSpecial(r.id) ? 2.2 : 1); tot += v; return v; });
     let x = Math.random() * tot;
     for (let k = 0; k < opts.length; k++) { x -= w[k]; if (x <= 0) return opts[k]; }
     return opts[opts.length - 1];
@@ -817,15 +924,17 @@ const Engine = (() => {
   function cook(g, r, price, exp) {
     const ing = recipeIng(r);
     let fresh = 0, n = 0;
-    for (const k in ing) { fresh += consume(k, ing[k]); n++; }
+    for (const k in ing) { fresh += consume(k, ing[k] * (1 - (ctx.save || 0))); n++; }
     const sc = sauceCost(r);
     S.money -= sc; S.today.costs.ingredients = (S.today.costs.ingredients || 0) + sc;
     const harm = recipeHarmony(r).score;
     const q = U.clamp(38 + ctx.cookSkill * 0.33 + up('kueche') * 5 + (fresh / Math.max(1, n)) * 8 + (harm - 50) * 0.3 + prestige(r) * 1.2 +
-      ctx.chefBonus + sup().q + U.rnd(-6, 6) - (S.kq.length > ctx.cookSlots * 2.2 ? 9 : 0) - (S.dirty > 90 ? 5 : 0), 5, 100);
+      ctx.chefBonus + sup().q + (X() ? Extras.quality(r, ctx) : 0) + U.rnd(-6, 6) - (S.kq.length > ctx.cookSlots * 2.2 ? 9 : 0) - (S.dirty > 90 ? 5 : 0), 5, 100);
     S.kq.push({ gid: g.id, d: r.id, rem: recipeTime(r) * U.rnd(0.85, 1.15), q });
     g.items.push({ d: r.id, price, exp });
     S.today.dishes[r.id] = (S.today.dishes[r.id] || 0) + 1;
+    S.today.qs = (S.today.qs || 0) + q; S.today.qn = (S.today.qn || 0) + 1;
+    if (isSpecial(r.id)) { S.today.special = (S.today.special || 0) + 1; S.stats.special = (S.stats.special || 0) + 1; }
   }
   function orderFor(g) {
     const mainCat = activeRecipes().some(r => r.cat === 'H') ? 'H' : 'V';
@@ -835,8 +944,13 @@ const Engine = (() => {
       const diet = (g.diets || [])[p] || null;
       const courses = [mainCat];
       if (!g.delivery && Math.random() < U.clamp(typ().pV * sg.pV, 0, 0.95)) courses.push('V');
-      if (!g.delivery && Math.random() < U.clamp(typ().pD * sg.pD, 0, 0.95)) courses.push('D');
+      if (!g.delivery && Math.random() < U.clamp(typ().pD * sg.pD * (gear('eismaschine') ? 1.2 : 1), 0, 0.95)) courses.push('D');
       for (const cat of courses) {
+        if (p === 0 && cat === mainCat && g.fav && Math.random() < 0.85) {   // Stammgast bestellt sein Lieblingsgericht
+          const f = recipe(g.fav);
+          if (f && f.on && canCook(f)) { cook(g, f, f.price, expectedPrice(f)); g.gotFav = 1; continue; }
+          g.gotFav = f && f.on ? -1 : -2;                                  // −1 ausverkauft · −2 nicht mehr auf der Karte
+        }
         if (cat === mainCat && lunchR && lunchR.cat === mainCat && dietOk(lunchR, diet) && canCook(lunchR) && Math.random() < (g.seg === 'business' ? 0.7 : 0.5)) {
           cook(g, lunchR, S.lunch.price, lunchExp()); S.today.lunch = (S.today.lunch || 0) + 1; continue;
         }
@@ -877,19 +991,22 @@ const Engine = (() => {
     const seated = seatsUsed() + g.seats;
     const load = ctx.serviceCap > 0 ? Math.max(1, seated / ctx.serviceCap) : 6;
     g.timer = U.rnd(2, 5) * Math.pow(load, 1.5);
-    g.service = U.clamp(35 + ctx.waiterSkill * 0.45 + 25 * Math.min(1, ctx.serviceCap / Math.max(1, seated)) -
+    g.service = U.clamp(35 + ctx.waiterSkill * 0.45 + 25 * Math.min(1, ctx.serviceCap / Math.max(1, seated)) + skill('gastgeber') * 1.5 -
       (ctx.waiters < 0.2 ? 45 : 0), 0, 100);
+    if (!g.delivery) { const h = new Date(S.time).getHours(); (S.today.hr = S.today.hr || new Array(24).fill(0))[h] += g.size; }
+    emit('seat', g);
   }
 
   function decorFit() { return !!(S.decor && GD.decor[S.decor] && GD.decor[S.decor].fits.includes(S.theme)); }
   function ambienceScore() {
-    return U.clamp(45 + up('ambiente') * 12 + (S.clean - 70) * 0.6 + (terraceActive() ? 5 : 0) + (S.decor ? (decorFit() ? 10 : 3) : 0) -
+    return U.clamp(45 + up('ambiente') * 12 + (S.clean - 70) * 0.6 + (terraceActive() ? 5 : 0) + (S.decor ? (decorFit() ? 10 : 3) : 0) + (X() ? Extras.ambience(S) : 0) -
       (isHot() && !up('klima') ? 15 : 0), 0, 100);
   }
   function rateGroup(g, angry) {
     let score;
     const sg = GD.segments[g.seg] || GD.segments.paare;
     const pat = 0.5 + 0.5 * sg.patience, bud = 0.5 + 0.5 * sg.budget;   // Gästetypen wirken abgeschwächt
+    let parts = null;
     if (angry) score = U.rnd(0, 12);
     else {
       const foods = g.qs.length ? g.qs.reduce((a, b) => a + b, 0) / g.qs.length : 0;
@@ -903,26 +1020,30 @@ const Engine = (() => {
       const amb = g.delivery ? 70 : ambienceScore();
       const svc = g.delivery ? 70 : g.service;
       score = 0.38 * foods + 0.27 * waitScore + 0.15 * svc + 0.12 * priceScore + 0.08 * amb;
+      parts = { food: foods, wait: waitScore, service: svc, price: priceScore, amb };
+      if (X()) score += Extras.mood(S, g, ctx);
       score -= (g.stockout / g.size) * 30 + ((g.dietMiss || 0) / g.size) * 15 + (g.noDrinks / g.size) * 8;
       if (S.type === 'fine' && !g.delivery) { const lv = up('ambiente') + (S.decor === 'elegant' ? 1 : 0); if (lv < 2) score -= 8 - lv * 4; }
       score = score / (diff().guestStrict * typ().strict) + U.rnd(-4, 4);
     }
     score = U.clamp(score, 0, 100);
-    const val = U.clamp(1 + score / 22, 1, 5);
+    const val = U.clamp(1 + score / 23.5, 1, 5);
     S.today.ratingSum += val * g.size; S.today.ratingN += g.size;
+    if (parts && !g.delivery) { const s = S.today.sub = S.today.sub || { food: 0, wait: 0, service: 0, price: 0, amb: 0, n: 0 }; for (const k in parts) s[k] += parts[k] * g.size; s.n += g.size; }
     const reviewP = angry ? 0.8 : g.critic ? 1 : g.delivery ? 0.25 : 0.42;
     if (Math.random() < reviewP) {
       const w = (g.critic ? 0.25 : (S.location === 'dorf' ? 0.05 : 0.03)) * (g.delivery ? 0.5 : 1);
       S.rep.value = U.clamp(S.rep.value + (val - S.rep.value) * w, 1, 5);
       S.rep.count++;
-      const stars = U.clamp(Math.round(val + U.rnd(-0.3, 0.3)), 1, 5);
-      let text = g.critic ? (stars >= 4 ? 'Kritik in der Zeitung: „Eine Empfehlung wert!“' : 'Kritik in der Zeitung: „Leider enttäuschend.“') : U.pick(GD.reviews[stars]);
-      if (!g.critic && g.dietMiss && stars <= 3) text = (g.diets || []).includes('vegan') ? 'Leider nichts Veganes auf der Karte.' : 'Kein einziges vegetarisches Hauptgericht – schade.';
-      if (g.delivery) text = '🛵 ' + text;
-      S.reviews.unshift({ t: S.time, stars, text, size: g.size, seg: g.seg });
+      // Geschmäcker sind verschieden: Einzelne vergeben mal einen Stern mehr oder weniger, der Schnitt bleibt gleich
+      const stars = U.clamp(Math.round(val + (g.critic ? U.rnd(-0.3, 0.3) : (U.rnd(-1, 1) + U.rnd(-1, 1)) * 0.6)), 1, 5);
+      const W = { food: 0.38, wait: 0.27, service: 0.15, price: 0.12, amb: 0.08 };   // was hat die meisten Punkte gekostet?
+      const why = stars > 3 ? null : angry ? 'wait' : g.stockout ? 'stock' : g.dietMiss ? 'diet' : Object.keys(W).sort((a, b) => (95 - parts[b]) * W[b] - (95 - parts[a]) * W[a])[0];
+      const text = g.critic ? (stars >= 4 ? 'Kritik in der Zeitung: „Eine Empfehlung wert!“' : 'Kritik in der Zeitung: „Leider enttäuschend.“') : X() ? Extras.reviewText(S, g, stars, why, parts) : U.pick(GD.reviews[stars]);
+      S.reviews.unshift({ id: U.id(), t: S.time, stars, text, size: g.size, seg: g.seg, why, reg: g.reg || undefined, dl: g.delivery ? 1 : undefined });
       if (S.reviews.length > 60) S.reviews.length = 60;
       if (g.critic) {
-        log(stars >= 4 ? 'good' : 'bad', `📰 Der Restaurantkritiker vergibt ${stars} von 5 Sternen.`);
+        log(stars >= 4 ? 'good' : 'bad', `Der Restaurantkritiker vergibt ${stars} von 5 Sternen.`);
         if (stars >= 4) addEffect({ kind: 'demand', value: 1.15, until: S.time + 21 * DAY, label: 'Gute Restaurantkritik' });
         else addEffect({ kind: 'demand', value: 0.88, until: S.time + 21 * DAY, label: 'Schlechte Restaurantkritik' });
       }
@@ -952,7 +1073,7 @@ const Engine = (() => {
       S.stats.guests += g.size;
       if (g.seg) { S.today.seg = S.today.seg || {}; S.today.seg[g.seg] = (S.today.seg[g.seg] || 0) + g.size; }
       if (S.offline) S.offline.guests += g.size;
-      const tip = g.delivery ? 0 : (food + drinks) * (score > 72 ? 0.09 : score > 55 ? 0.06 : 0.02);
+      const tip = g.delivery ? 0 : (food + drinks) * (score > 72 ? 0.09 : score > 55 ? 0.06 : 0.02) * (1 + 0.15 * (ctx.warm || 0));
       S.today.tips += tip;
       S.today.waitSum += (g.orderWait + g.foodWait) * g.size; S.today.waitN += g.size;
     } else {
@@ -960,6 +1081,8 @@ const Engine = (() => {
     }
     S.dirty += g.size * (g.takeaway ? 0.3 : 3 * (typ().dishes ?? 1));
     S.clean = Math.max(0, S.clean - 0.045 * g.size * (g.takeaway ? 0.3 : 1));
+    if (X()) Extras.afterPay(S, g, score, food + drinks, angry);
+    emit('pay', { g, total: food + drinks, score, angry });
   }
 
   function removeGroup(g) {
@@ -973,11 +1096,14 @@ const Engine = (() => {
     const g = { id: U.id(), size, seats: seatsNeeded(size), state: 'wait', t0: S.time, stT: S.time, timer: 0,
                 items: [], qs: [], stockout: 0, drinks: 0, noDrinks: 0, dRev: 0, dExp: 0, orderWait: 0, foodWait: 0, service: 50,
                 critic: !!opts.critic, bus: !!opts.bus, seg, res: !!opts.res };
+    if (opts.reg) { g.reg = opts.reg; g.fav = opts.fav || null; }
+    if (opts.promi) g.promi = true;
+    if (opts.again) g.again = true;
     const sg = GD.segments[seg];
     g.diets = Array.from({ length: size }, () => { const r = Math.random(); return r < sg.vegan ? 'vegan' : r < sg.veg ? 'veg' : null; });
     if (opts.delivery) { g.delivery = true; g.takeaway = true; g.seats = 0; }
     else if (opts.tables) { g.tables = opts.tables; g.seats = opts.tables.reduce((a, id) => a + ((tables().find(x => x.id === id) || {}).size || 0), 0) || g.seats; }
-    else if (!opts.bus && !opts.critic && !opts.res && Math.random() < typ().takeaway) { g.takeaway = true; g.size = Math.min(g.size, 2); g.diets.length = g.size; g.seats = 0; }
+    else if (!opts.bus && !opts.critic && !opts.res && !opts.reg && !opts.promi && !opts.again && Math.random() < typ().takeaway) { g.takeaway = true; g.size = Math.min(g.size, 2); g.diets.length = g.size; g.seats = 0; }
     S.groups.push(g);
     return g;
   }
@@ -993,6 +1119,7 @@ const Engine = (() => {
     for (let m = 0; m < 1440; m += 15) {
       const tt = day0 + m * MIN;
       if (tt < t + 30 * MIN || !acceptsGuests(tt) || acceptsGuests(tt + 45 * MIN) === false) continue;
+      if (S.effects.some(e => e.kind === 'demand' && e.value === 0 && (e.from || 0) <= tt && e.until > tt)) continue;   // geschlossene Gesellschaft
       const v = demandPerHour(tt) * 0.25 / 2.6; slots.push([tt, v]); tot += v;
     }
     const n = U.poisson(tot * share);
@@ -1006,10 +1133,21 @@ const Engine = (() => {
     }
     S.res.sort((a, b) => a.t - b.t);
   }
+  /** Für angemeldete Gruppen werden ab 75 Minuten vorher nach und nach Tische freigehalten */
+  function holdForGroups(t) {
+    for (const b of S.scheduled || []) {
+      if (t < b.t - 75 * MIN || t > b.t + 5 * MIN) continue;
+      b.tables = b.tables || [];
+      const T = tables(), seats = () => b.tables.reduce((a, id) => a + ((T.find(x => x.id === id) || {}).size || 0), 0);
+      let have = seats(); if (have >= b.size) continue;
+      for (const x of freeTables().sort((p, q) => q.size - p.size)) { b.tables.push(x.id); have += x.size; if (have >= b.size) break; }
+    }
+  }
   function processReservations(t) {
+    if (S.scheduled && S.scheduled.length) holdForGroups(t);
     if (!S.res || !S.res.length) return;
     for (const r of S.res) {
-      if (r.state === 'open' && t >= r.t - 10 * MIN) {
+      if (r.state === 'open' && t >= r.t - (r.promi ? 40 : 10) * MIN) {
         const pseudo = { size: r.size, takeaway: false };
         if (assignTable(pseudo)) { r.tables = pseudo.tables; r.state = 'held'; }
       }
@@ -1017,7 +1155,7 @@ const Engine = (() => {
         if (r.ns === undefined) r.ns = Math.random() < (RES[S.resPolicy || 'telefon'].noshow || 0.09) - (r.web ? 0.02 : 0);
         if (!r.ns) {
           if (!isOpen(t)) { r.state = 'done'; continue; }
-          spawnGroup(r.size, { seg: r.seg, res: true, tables: r.state === 'held' ? r.tables : null });
+          spawnGroup(r.size, { seg: r.seg, res: true, promi: r.promi, tables: r.state === 'held' ? r.tables : null });
           r.state = 'done';
         } else if (t >= r.t + 15 * MIN) {
           r.state = 'noshow';
@@ -1029,7 +1167,14 @@ const Engine = (() => {
     }
   }
 
+  /** „In einer Stunde wird etwas frei“: Ein Teil der Gäste kommt später am selben Tag noch einmal vorbei */
+  function comeLater(g) {
+    if (g.again || g.bus || g.res || g.promi || g.reg || g.critic || g.delivery || Math.random() > 0.55) return false;
+    const t = S.time + U.rint(45, 130) * MIN; if (U.dkey(t) !== U.dkey(S.time) || !acceptsGuests(t)) return false;
+    (S.later = S.later || []).push({ t, size: g.size, seg: g.seg }); S.today.later = (S.today.later || 0) + g.size; return true;
+  }
   function processGuests(t) {
+    if (S.later && S.later.length) { const L = S.later.filter(x => x.t <= t); if (L.length) { S.later = S.later.filter(x => x.t > t); if (acceptsGuests(t)) for (const x of L) if (t - x.t < 30 * MIN) spawnGroup(x.size, { seg: x.seg, again: true }); } }
     // Ankünfte
     if (acceptsGuests(t)) {
       const lambda = demandPerHour(t) / 60 / 2.6 * (1 - resShare());
@@ -1045,18 +1190,19 @@ const Engine = (() => {
     processReservations(t);
     for (const g of S.groups.slice()) {
       const dt = (S.time - g.stT) / MIN;
-      const pat = 0.5 + 0.5 * ((GD.segments[g.seg] || {}).patience || 1);
+      const pat = (0.5 + 0.5 * ((GD.segments[g.seg] || {}).patience || 1)) * (X() ? Extras.patience(S, g) : 1);
       switch (g.state) {
         case 'wait': {
           if (assignTable(g)) seatGroup(g);
-          else if (dt >= (g.bus || g.res ? 25 : 8)) { S.today.lost += g.size; removeGroup(g); }
+          else if (dt >= (g.bus || g.res || g.promi ? 25 : g.reg ? 14 : 8) && comeLater(g)) removeGroup(g);
+          else if (dt >= (g.bus || g.res || g.promi ? 25 : g.reg ? 14 : 8)) { S.today.lost += g.size; removeGroup(g); if (X()) Extras.lost(S, g); emit('lost', g); }
           break;
         }
         case 'seated': {
           if (dt >= g.timer) {
             g.orderWait = dt; g.state = 'ordered'; g.stT = S.time;
             S.today.owSum = (S.today.owSum || 0) + dt * g.size; S.today.owN = (S.today.owN || 0) + g.size;
-            orderFor(g);
+            orderFor(g); emit('order', g);
             if (!g.items.length) { pay(g, false); removeGroup(g); }
           } else if (dt > 24 * typ().patience * pat / diff().guestStrict) { pay(g, true); removeGroup(g); log('bad', `Eine Gruppe (${g.size} Pers.) ist gegangen – niemand hat die Bestellung aufgenommen.`); }
           break;
@@ -1064,7 +1210,7 @@ const Engine = (() => {
         case 'ordered': {
           const left = S.kq.some(k => k.gid === g.id);
           if (!left) {
-            g.foodWait = dt; g.state = 'eating'; g.stT = S.time;
+            g.foodWait = dt; g.state = 'eating'; g.stT = S.time; emit('food', g);
             if (g.takeaway) { pay(g, false); removeGroup(g); break; }
             g.timer = (18 + g.items.length / g.size * 9 + U.rnd(0, 14) + (g.size > 3 ? 6 : 0)) * typ().stay * (g.seg === 'business' && U.mod(S.time) < 15 * 60 ? 0.75 : 1);
           } else if (dt > 55 * typ().patience * pat * (g.delivery ? 0.8 : g.takeaway ? 0.6 : 1) / diff().guestStrict) {
@@ -1109,9 +1255,11 @@ const Engine = (() => {
   function processCleaning(t) {
     if (ctx.staffTime) {
       S.dirty = Math.max(0, S.dirty - ctx.washCap);
-      if (!isOpen(t) && !S.groups.length) S.clean = Math.min(100, S.clean + 0.35);
+      if (!isOpen(t) && !S.groups.length) S.clean = Math.min(100, S.clean + 0.75);
+      else if (ctx.waiters > 0.2 && seatsUsed() < seatsTotal() * 0.35) S.clean = Math.min(100, S.clean + 0.05); // in ruhigen Zeiten wird nebenbei geputzt
     }
-    if (S.dirty > 30) S.clean = Math.max(0, S.clean - Math.min(0.12, 0.02 * S.dirty / 30));
+    // Schmutziges Geschirr drückt die Sauberkeit – nachts, wenn niemand kocht, kaum
+    if (S.dirty > 30) S.clean = Math.max(0, S.clean - Math.min(0.065, 0.011 * S.dirty / 30) * (ctx.staffTime ? 1 : 0.12));
   }
 
   /* ================= Kosten pro Minute ================= */
@@ -1122,8 +1270,12 @@ const Engine = (() => {
       const c = CONTRACTS[s.contract || 'vollzeit'];
       w += s.wage * (1 + c.share) * coverage(s) / 60;   // auch Kranke: Entgeltfortzahlung
     }
+    if (ctx.temps && ctx.temps.length) {
+      w += ctx.temps.length * GD.temp.wage * loc().wageMul / 60;
+      const k = U.dkey(S.time) + ctx.temps.join(); if (S.tempKey !== k) { S.tempKey = k; log('info', `${ctx.temps.map(r => (r === 'koch' ? 'In der Küche' : 'Im Service')).join(' und ')} fehlt das eigene Team. Heute ${ctx.temps.length > 1 ? 'springen Aushilfen' : 'springt eine Aushilfe'} ein.`); }
+    }
     S.money -= w; S.today.costs.wages = (S.today.costs.wages || 0) + w;
-    const energy = (4.5 * typ().energy + seatsTotal() * 0.07 + (up('klima') && isHot() ? 3 : 0) + up('kueche') * 0.8) / 60;
+    const energy = (4.5 * typ().energy + seatsTotal() * 0.07 + (up('klima') && isHot() ? 3 : 0) + up('kueche') * 0.8) / 60 * (gear('solar') ? 0.65 : 1) * effectMul('energy');
     S.money -= energy; S.today.costs.energy = (S.today.costs.energy || 0) + energy;
   }
 
@@ -1139,10 +1291,9 @@ const Engine = (() => {
     S.today = freshToday(t);
     S.usage = {};
     // Wetter
-    if (!S.forecast || !S.forecast.length) S.forecast = [genWeather(t), genWeather(t + DAY), genWeather(t + 2 * DAY)];
-    while (S.forecast.length && S.forecast[0].date < S.dayKey) S.forecast.shift();
-    if (!S.forecast.length || S.forecast[0].date !== S.dayKey) S.forecast.unshift(genWeather(t));
-    while (S.forecast.length < 4) S.forecast.push(genWeather(t + S.forecast.length * DAY));
+    S.forecast = (S.forecast || []).filter((w, i, a) => w.date >= S.dayKey && a.findIndex(x => x.date === w.date) === i);
+    if (!S.forecast.length || S.forecast[0].date !== S.dayKey) S.forecast = [genWeather(t)];
+    while (S.forecast.length < 5) S.forecast.push(genWeather(U.day0(t, S.forecast.length, 720)));
     S.weather = S.forecast[0];
     // Bewerber
     S.applicants = S.applicants.filter(a => a.expires > t);
@@ -1163,8 +1314,9 @@ const Engine = (() => {
     S.campaigns = (S.campaigns || []).filter(c => c.until > t);
     if (typeof Marketing !== 'undefined') Marketing.daily(S, t, api);
     const hol = GD.holidayOn(d);
-    if (hol) log('info', `📅 Heute ist ${hol.name}.${hol.mul > 1.05 ? ' Rechne mit mehr Gästen!' : hol.mul < 0.95 ? ' Es dürfte ruhiger werden.' : ''}`);
+    if (hol) log('info', `Heute ist ${hol.name}.${hol.mul > 1.05 ? ' Rechne mit mehr Gästen!' : hol.mul < 0.95 ? ' Es dürfte ruhiger werden.' : ''}`);
     if (typeof Events !== 'undefined') Events.daily(S, t, api);
+    if (X()) Extras.daily(S, t, api);
     genReservations(t);
   }
 
@@ -1234,14 +1386,25 @@ const Engine = (() => {
     }
     // Personal-Entwicklung
     staffDaily();
+    if (X()) Extras.endDay(S, api);
+    // Durchschnittliche Gästezahl je Wochentag und Stunde (für die Planung der Öffnungszeiten)
+    if (T.openMin && T.hr) {
+      const wd = new Date(S.time - HOUR).getDay(), H = S.hourAvg = S.hourAvg || {};
+      H[wd] = H[wd] ? H[wd].map((v, h) => Math.round((v * 0.6 + T.hr[h] * 0.4) * 10) / 10) : T.hr.slice();
+    }
     // Historie
     let costs = 0; for (const k in T.costs) if (k !== 'invest' && k !== 'tax') costs += T.costs[k];
     if (S.yearAcc) { const Y = S.yearAcc; Y.rev += T.revFood + T.revDrinks; Y.costs += costs; Y.invest += T.costs.invest || 0; Y.guests += T.guests; }
     S.history.push({ date: T.date, guests: T.guests, lost: T.lost, angry: T.angry, rev: T.revFood + T.revDrinks,
                      revFood: T.revFood, revDrinks: T.revDrinks, costs, costMap: { ...T.costs },
                      rating: T.ratingN ? T.ratingSum / T.ratingN : null, wait: T.waitN ? T.waitSum / T.waitN : null,
-                     usage: T.usage, waste: T.waste, money: S.money, rep: S.rep.value, dishes: { ...T.dishes } });
+                     usage: T.usage, waste: T.waste, money: S.money, rep: S.rep.value, dishes: { ...T.dishes },
+                     w: Math.round(dayWeight(S.time - HOUR) * (S.history.length ? 1 : Math.max(0.15, restOfDay(S.startTime))) * 100) / 100,
+                     q: T.qn ? T.qs / T.qn : null, sub: T.sub || null, clean: S.clean });
     if (S.history.length > 400) S.history.shift();
+    // Ältere Tage brauchen keine Einzelheiten mehr – das hält den Spielstand klein und spart beim Sync mobile Daten
+    const old = S.history[S.history.length - 46];
+    if (old) { delete old.usage; delete old.dishes; delete old.costMap; delete old.sub; }
     S.report = buildReport(T, costs);
     if (S.offline) S.offline.days++;
     // Insolvenz
@@ -1290,9 +1453,11 @@ const Engine = (() => {
     const T = S.today, wh = weeklyHours();
     const guestsPerStaff = T.guests / Math.max(1, S.staff.filter(s => !isSick(s, S.time)).length);
     const tipShare = S.staff.length ? T.tips / S.staff.length : 0;
+    const spirit = Math.min(6, S.staff.filter(s => trait(s, 'teamgeist')).length * 2);
     for (const s of S.staff.slice()) {
       const mw = marketWage(s.role, s.skill);
-      let target = 68 + (s.wage / mw - 1) * 90 + (S.rep.value - 3) * 6 + Math.min(8, tipShare / 6);
+      const pay = s.contract === 'azubi' ? s.wage / GD.azubi.wage : s.wage / mw;
+      let target = 68 + (pay - 1) * 90 + skill('fuehrung') * 2 + (gear('pausenraum') ? 4 : 0) + spirit + (S.rep.value - 3) * 6 + Math.min(8, tipShare / 6);
       if (S.overtime) target -= 12;
       if (guestsPerStaff > 45) target -= (guestsPerStaff - 45) * 0.5;
       if (isHot() && !up('klima')) target -= 6;
@@ -1302,20 +1467,21 @@ const Engine = (() => {
       if (s.restedUntil && s.restedUntil > S.time) target += 8;
       if (s.vacUntil && s.vacUntil <= S.time && !s.vacBack) { s.vacBack = true; s.mot = Math.min(100, s.mot + 12); s.restedUntil = S.time + 21 * DAY; }
       target = U.clamp(target, 5, 100);
-      s.mot = U.clamp(s.mot + (target - s.mot) * 0.12 + U.rnd(-2, 2), 0, 100);
-      if (!isAway(s, S.time) && wh > 0) s.skill = Math.min(100, s.skill + 0.12 * (1 - s.skill / 105));
+      s.mot = U.clamp(s.mot + (target - s.mot) * 0.12 + U.rnd(-2, 2) * (trait(s, 'launisch') ? 3 : 1), 0, 100);
+      if (!isAway(s, S.time) && wh > 0) s.skill = Math.min(100, s.skill + 0.12 * (1 - s.skill / 105) * (trait(s, 'lernt') ? 2 : 1) * (X() ? Extras.learnMul(S, s) : 1));
       s.days = (s.days || 0) + 1;
       // Krankheit
+      const health = (trait(s, 'robust') ? 0.4 : trait(s, 'anfaellig') ? 1.9 : 1) * (1 - 0.05 * skill('fuehrung')) * (gear('pausenraum') ? 0.8 : 1);
       const pSick = 0.009 + (S.overtime ? 0.008 : 0) + (s.mot < 40 ? 0.008 : 0) + ([11, 0, 1].includes(new Date(S.time).getMonth()) ? 0.006 : 0);
-      if (!isAway(s, S.time) && Math.random() < pSick * diff().eventMul) {
+      if (!isAway(s, S.time) && Math.random() < pSick * health * diff().eventMul) {
         const days = U.rint(1, 6);
         s.sickUntil = S.time + days * DAY;
-        log('bad', `🤒 ${s.name} (${GD.roles[s.role].name}) ist für ${days} Tag${days > 1 ? 'e' : ''} krankgeschrieben.`);
+        log('bad', `${s.name} (${GD.roleName(s)}) ist für ${days} Tag${days > 1 ? 'e' : ''} krankgeschrieben.`);
       }
       // Kündigung
       if (s.mot < (inProbation(s) ? 35 : 28) && Math.random() < (inProbation(s) ? 0.08 : 0.05)) {
         S.staff = S.staff.filter(x => x !== s);
-        log('bad', `🚪 ${s.name} hat gekündigt – zu unzufrieden (Motivation ${Math.round(s.mot)} %).`);
+        log('bad', `${s.name} hat gekündigt – zu unzufrieden (Motivation ${Math.round(s.mot)} %).`);
       }
     }
   }
@@ -1333,40 +1499,40 @@ const Engine = (() => {
     }
     if (wasted > 0) {
       S.today.waste += wasted;
-      log('stock', `🗑️ Verdorben und entsorgt: ${names.join(', ')} (Warenwert ${U.eur(wasted)}).`);
+      log('stock', `Verdorben und entsorgt: ${shortList(names)} (Warenwert ${U.eur(wasted)}).`);
     }
     if (typeof Events !== 'undefined') Events.hourly(S, t, api);
     if (typeof Marketing !== 'undefined') Marketing.hourly(S, t, api);
+    if (X()) Extras.hourly(S, t, api);
     checkGoals();
   }
+  const shortList = (a, n = 4) => a.length <= n ? a.join(', ') : a.slice(0, n - 1).join(', ') + ` und ${a.length - n + 1} weitere`;
 
   function checkGoals() {
     S.goalsDone = S.goalsDone || {};
     for (const g of GD.goals) {
       if (S.goalsDone[g.id]) continue;
       let ok = false; try { ok = g.check(S); } catch (e) { ok = false; }
-      if (ok) { S.goalsDone[g.id] = S.time; log('good', `🏆 Ziel erreicht: ${g.icon} ${g.name} – ${g.desc}`); listeners.forEach(fn => fn('goal', g)); }
+      if (ok) { S.goalsDone[g.id] = S.time; log('good', `Ziel erreicht: ${g.name} – ${g.desc}.`); if (X()) Extras.goalDone(S, g, api); emit('goal', g); }
     }
   }
 
   function deliveries(t) {
     const due = S.orders.filter(o => o.arrive <= t);
     if (!due.length) return;
-    if (hasEffect('deliveryDelay')) {
-      for (const o of due) if (!o.express) o.arrive = t + U.rint(3, 9) * HOUR;
-      const exp = due.filter(o => o.express);
-      if (exp.length === 0) return;
-    }
-    const arrived = S.orders.filter(o => o.arrive <= t);
+    // Lieferprobleme: jede Bestellung verspätet sich genau einmal um ein paar Stunden
+    if (hasEffect('deliveryDelay')) { const late = U.rint(3, 9) * HOUR; for (const o of due) if (!o.express && !o.late) { o.late = true; o.arrive = t + late; } }
+    const arrived = S.orders.filter(o => o.arrive <= t); if (!arrived.length) return;
     S.orders = S.orders.filter(o => o.arrive > t);
     const lines = [];
-    for (const o of arrived) { if (!P(o.key)) continue; addStock(o.key, o.qty, t); lines.push(`${U.qty(o.key, o.qty)} ${P(o.key).name}`); }
-    log('stock', '🚚 Lieferung eingetroffen: ' + lines.join(', '));
+    for (const o of arrived) { if (!P(o.key)) continue; addStock(o.key, o.qty, t); lines.push(P(o.key).name); }
+    log('stock', 'Lieferung eingetroffen: ' + shortList([...new Set(lines)]) + '.'); emit('delivery', lines.length);
   }
 
   /* ================= Haupt-Tick ================= */
   function tickMinute() {
     const t = S.time;
+    checkCfg();
     if (S.dayKey !== U.dkey(t)) { endDay(); startDay(t); }
     const m = U.mod(t);
     if (m % 60 === 0) hourly(t);
@@ -1374,6 +1540,7 @@ const Engine = (() => {
     if (m === 21 * 60) autoOrder();
     if (m === 3 * 60 && S.services.reinigung) S.clean = 100;
     for (const p of S.pending.slice()) if (p.deadline && p.deadline <= t) Events.resolve(S, p.id, null, api);
+    if (X()) Extras.minute(S, t, api);
     ctx = computeCtx(t);
     minuteCosts();
     processGuests(t);
@@ -1417,11 +1584,32 @@ const Engine = (() => {
       while (S.pending.length) Events.resolve(S, S.pending[0].id, null, api);
     }
     silent = false;
+    if (realMs > max) skip(realMs - max);   // alles über 7 Tage hinaus wird übersprungen, nicht nachgespielt
     const guests = S.offline.guests;
     const res = { minutes: Math.round(ms / MIN), capped: realMs > max, money: S.money - S.offline.money,
-                  rep: S.rep.value - S.offline.rep, events: S.offline.events.slice(0, 40), guests: Math.max(0, guests) };
+                  rep: S.rep.value - S.offline.rep, events: S.offline.events.filter(e => e.type !== 'stock').slice(-60), guests: Math.max(0, guests), days: S.offline.days };
     delete S.offline;
     return res;
+  }
+
+  /** Zeit überspringen, ohne zu spielen (Betriebspause): Gäste sind gegangen, Ware, Fristen und Werbung rücken mit */
+  function skip(ms) {
+    ms = Math.floor(ms / MIN) * MIN; if (!(ms > 0) || !S) return;
+    const mv = (o, ...ks) => { for (const k of ks) if (o && typeof o[k] === 'number' && o[k] > S.time - 400 * DAY) o[k] += ms; };
+    S.groups = []; S.kq = [];
+    for (const k in S.stock) for (const b of S.stock[k]) mv(b, 'exp', 'in');
+    for (const o of S.orders) mv(o, 'arrive');
+    for (const a of S.applicants) mv(a, 'expires');
+    for (const e of S.effects) mv(e, 'until', 'from');
+    for (const a of S.ads || []) mv(a, 'start', 'until', 'empUntil');
+    for (const p of S.pending) mv(p, 'deadline');
+    for (const s of S.staff) mv(s, 'sickUntil', 'trainedUntil', 'bonusUntil', 'azubiStart');
+    for (const g of S.scheduled || []) if (g.t < S.time + ms && g.deposit) money(-g.deposit, null, `Rückzahlung Anzahlung ${g.label}`);
+    S.scheduled = (S.scheduled || []).filter(g => g.t >= S.time + ms);
+    S.time += ms; S.closedDay = null;
+    S.res = (S.res || []).filter(r => r.t > S.time);
+    if (X()) Extras.skipped(S, ms);
+    if (S.dayKey !== U.dkey(S.time)) { S.flags.noMonth = true; startDay(S.time); delete S.flags.noMonth; }
   }
 
   /* ================= Neues Spiel ================= */
@@ -1439,13 +1627,16 @@ const Engine = (() => {
       upgrades: {}, services: { reinigung: false, wartung: false }, campaigns: [], loans: [],
       rep: { value: 3.0, count: 0 }, reviews: [], clean: 100, dirty: 0,
       groups: [], kq: [], history: [], ledger: [], log: [], effects: [], pending: [],
-      weather: null, forecast: null, closedDay: null, flags: {},
+      weather: null, forecast: null, closedDay: null, flags: { v6: 1 },
       tutorial: { step: 0 }, offlineOn: true
     };
+    cfgVer++; tblCache = null; ncCache = null; ctx = null;
     ensureRound2();
+    if (X()) Extras.ensure(S);
     // alle Gerichte aktiv
     S.recipes = starterRecipes();
-    for (let i = 0; i < 12; i++) S.applicants.push(genApplicant(i < 4 ? 'koch' : i < 8 ? 'kellner' : i < 10 ? 'spueler' : i < 11 ? 'chef' : 'bar'));
+    for (let i = 0; i < 12; i++) S.applicants.push(genApplicant(i < 4 ? 'koch' : i < 8 ? 'kellner' : i < 10 ? 'spueler' : i < 11 ? 'chef' : 'bar', { plain: true }));
+    S.applicants.push(genApplicant(U.pick(['koch', 'kellner']), { azubi: true }));
     S.applicants.forEach(a => a.expires = S.time + U.rint(4, 9) * DAY);
     S.flags.noMonth = true;
     startDay(S.time);
@@ -1465,8 +1656,8 @@ const Engine = (() => {
       first.push(k);
     }
     S.ledger.unshift({ t: S.time, text: 'Erstausstattung Lager', amount: -first.reduce((a, k) => a + S.auto.target[k] * ingPrice(k), 0) });
-    log('good', `🎉 ${S.name} ist gegründet! Stelle Personal ein, prüfe Speisekarte und Öffnungszeiten.`);
-    log('info', 'Tipp: Du brauchst mindestens eine Köchin/einen Koch und eine Servicekraft, sonst kann niemand bedient werden.');
+    log('good', `${S.name} ist gegründet! Stelle Personal ein, prüfe Speisekarte und Öffnungszeiten.`);
+    log('info', 'Noch kein Team? Bis dahin kannst du selbst mitkochen oder bedienen.');
     return S;
   }
 
@@ -1527,7 +1718,9 @@ const Engine = (() => {
   }
   function migrate() {
     if (!S.type) S.type = 'restaurant';
+    S.flags = S.flags || {}; cfgVer++; tblCache = null; ncCache = null; ctx = null;
     ensureRound2();
+    if (X()) Extras.ensure(S);
     if (S.recipes) for (const r of S.recipes) {
       if (!GD.sauces[r.sauce]) r.sauce = 'rahm';
       r.extras = (r.extras || []).filter(e => GD.products[e]);
@@ -1556,6 +1749,7 @@ const Engine = (() => {
     const avgProfit = days ? H.reduce((a, h) => a + h.rev - h.costs, 0) / days : 0;
     let invest = 0;
     for (const k in S.upgrades) invest += GD.upgrades[k].levels.slice(0, S.upgrades[k]).reduce((a, b) => a + b, 0);
+    for (const k in S.gear || {}) if (S.gear[k] && GD.gear[k]) invest += GD.gear[k].price;
     const debt = S.loans.reduce((a, l) => a + l.rest, 0);
     let lim = 25000                                   // Gründungsfinanzierung
       + Math.max(0, avgProfit) * 365 * 1.5 * Math.min(1, days / 30)   // Ertragskraft (anteilig nach Datenlage)
@@ -1571,7 +1765,7 @@ const Engine = (() => {
     const c = creditLimit();
     let rate = 0.052 + 0.03 * Math.min(1.5, amount / Math.max(1000, c.limit)) + (months / 12) * 0.0018
       + Math.max(0, 3.5 - S.rep.value) * 0.008 + (S.difficulty === 'schwer' ? 0.01 : S.difficulty === 'leicht' ? -0.005 : 0)
-      + (c.days < 14 ? 0.008 : 0);
+      + (c.days < 14 ? 0.008 : 0) - 0.0015 * skill('handel');
     rate = U.clamp(rate, 0.039, 0.149);
     const r = rate / 12;
     const monthly = amount * r / (1 - Math.pow(1 + r, -months));
@@ -1586,11 +1780,15 @@ const Engine = (() => {
     hire(id, contract) {
       const a = S.applicants.find(x => x.id === id); if (!a) return;
       S.applicants = S.applicants.filter(x => x !== a);
-      a.contract = contract || a.contract || 'vollzeit';
+      a.contract = a.azubi ? 'azubi' : contract && contract !== 'azubi' ? contract : 'vollzeit';
+      if (a.azubi) a.azubiStart = S.time;
       a.hired = S.time; a.days = 0; a.vac = vacProRata(S.time); delete a.expires;
       S.staff.push(a);
-      log('good', `🤝 ${a.name} ist jetzt als ${GD.roles[a.role].name} (${CONTRACTS[a.contract].name}) im Team.`);
+      log('good', `${a.name} ist jetzt im Team: ${GD.roleName(a)}, ${CONTRACTS[a.contract].name}.`);
+      return { ok: true, name: a.name };
     },
+    /** Startteam: stellt die vorgeschlagenen Leute auf einmal ein */
+    hireAll(list) { let n = 0; for (const x of list) { const r = actions.hire(x.id, x.contract); if (r && r.ok) n++; } return { ok: n > 0, n }; },
     fire(id) {
       const s = S.staff.find(x => x.id === id); if (!s) return;
       const weeks = inProbation(s) ? 2 : 4;
@@ -1602,12 +1800,12 @@ const Engine = (() => {
     },
     setWage(id, wage) {
       const s = S.staff.find(x => x.id === id); if (!s) return;
-      wage = Math.max(GD.minWage, Math.round(wage * 10) / 10);
+      wage = Math.max(s.contract === 'azubi' ? GD.azubi.wage : GD.minWage, Math.round(wage * 10) / 10);
       if (wage > s.wage) s.mot = Math.min(100, s.mot + (wage - s.wage) * 6);
       else if (wage < s.wage) s.mot = Math.max(0, s.mot - (s.wage - wage) * 15);
       s.wage = wage;
     },
-    setContract(id, c) { const s = S.staff.find(x => x.id === id); if (s && CONTRACTS[c]) s.contract = c; },
+    setContract(id, c) { const s = S.staff.find(x => x.id === id); if (s && CONTRACTS[c] && c !== 'azubi' && s.contract !== 'azubi') s.contract = c; },
     bonus(id) {
       const s = S.staff.find(x => x.id === id); if (!s) return;
       money(-200, 'wages', `Prämie für ${s.name}`);
@@ -1616,7 +1814,7 @@ const Engine = (() => {
     train(id) {
       const s = S.staff.find(x => x.id === id); if (!s) return { ok: false };
       if (s.trainedUntil && s.trainedUntil > S.time) return { ok: false, msg: 'Schulung erst in ein paar Tagen wieder möglich.' };
-      const cost = s.role === 'koch' ? 650 : 400;
+      const cost = trainCost(s.role);
       money(-cost, 'other', `Schulung für ${s.name}`);
       s.skill = Math.min(100, s.skill + 9 * (1 - s.skill / 115));
       s.trainedUntil = S.time + 30 * DAY;
@@ -1624,6 +1822,7 @@ const Engine = (() => {
       return { ok: true };
     },
     setOvertime(v) { S.overtime = !!v; },
+    setTemp(v) { S.tempOn = !!v; ctx = null; cfgVer++; },
     setHours(day, cfg) { S.hours[day] = { ...S.hours[day], ...cfg }; },
     closeToday(v) { S.closedDay = v ? U.dkey(S.time) : null; },
     toggleDish(id, on) {
@@ -1639,7 +1838,7 @@ const Engine = (() => {
       if (!(need > 0)) return { ok: false, msg: 'Bestand und offene Bestellungen erreichen die Zielmenge schon.' };
       const r = orderStock(k, need, false); if (r.ok) r.qty = need; return r;
     },
-    setTableMix(k) { if (TABLE_MIX[k]) S.tableMix = k; },
+    setTableMix(k) { if (TABLE_MIX[k] && S.tableMix !== k) { S.tableMix = k; reseat(); } },
     setStyle(o) {
       S.style = Object.assign(S.style || {}, o);
       if (o.name !== undefined) { const n = String(o.name).trim().slice(0, 40); if (n) S.name = n; delete S.style.name; }
@@ -1673,7 +1872,11 @@ const Engine = (() => {
       }
       return { ok: true, id: r.id };
     },
-    deleteRecipe(id) { S.recipes = S.recipes.filter(r => r.id !== id); },
+    deleteRecipe(id) {
+      S.recipes = S.recipes.filter(r => r.id !== id);
+      if (S.lunch && S.lunch.id === id) { S.lunch.id = null; S.lunch.on = false; }
+      if (S.special && S.special.id === id) S.special = null;
+    },
     setDrinkPrice(p) { S.drinkPrice = U.clamp(Math.round(p * 10) / 10, 0.5, 20); },
     order(k, q, express) { return orderStock(k, q, express); },
     setAuto(on) { S.auto.on = !!on; },
@@ -1692,7 +1895,8 @@ const Engine = (() => {
       if (S.money - cost < -15000) return { ok: false, msg: 'Nicht genug Geld.' };
       money(-cost, 'invest', `Investition: ${def.name} (Stufe ${lvl + 1})`);
       S.upgrades[k] = lvl + 1;
-      log('good', `🔨 ${def.name} auf Stufe ${lvl + 1} ausgebaut.`);
+      if (k === 'tische') reseat();
+      log('good', `${def.name} auf Stufe ${lvl + 1} ausgebaut.`); emit('built', k);
       return { ok: true };
     },
     service(k, on) {
@@ -1704,7 +1908,7 @@ const Engine = (() => {
       if (!o.ok) return o;
       S.loans.push({ amount: o.amount, rate: o.rate, rest: o.amount, monthly: o.monthly, monthsLeft: months, t: S.time });
       money(o.amount, null, `Bankkredit ausgezahlt (${(o.rate * 100).toFixed(2).replace('.', ',')} % p. a., ${months} Monate)`);
-      log('money', `🏦 Kredit über ${U.eur(o.amount, 0)} aufgenommen. Rate: ${U.eur(o.monthly)} / Monat.`);
+      log('money', `Kredit über ${U.eur(o.amount, 0)} aufgenommen. Rate: ${U.eur(o.monthly)} / Monat.`);
       return { ok: true };
     },
     repay(i) {
@@ -1722,7 +1926,7 @@ const Engine = (() => {
       if (o.price !== undefined && o.price > 0) d.price = U.clamp(Math.round(o.price * 10) / 10, 0.5, 40);
     },
     drinksToExpected() { for (const k in S.drinks) S.drinks[k].price = Math.round(drinkExp(k) * 10) / 10; },
-    setSupplier(k) { if (GD.suppliers[k]) { S.supplier = k; log('stock', `${GD.suppliers[k].icon} Neuer Lieferant: ${GD.suppliers[k].name}. Gilt ab der nächsten Bestellung.`); } },
+    setSupplier(k) { if (GD.suppliers[k]) { S.supplier = k; log('stock', `Neuer Lieferant: ${GD.suppliers[k].name}. Gilt ab der nächsten Bestellung.`); } },
     setLunch(o) {
       Object.assign(S.lunch, o);
       if (o.id !== undefined) { const r = recipe(o.id); if (r) S.lunch.price = nicePrice(expectedPrice(r) * 0.8); }
@@ -1734,16 +1938,16 @@ const Engine = (() => {
     setDelivery(on) {
       if (on && !S.delivery.on && !S.delivery.setup) { money(-350, 'other', 'Lieferdienst: Anmeldung, Tablet & Verpackungsmaterial'); S.delivery.setup = true; }
       S.delivery.on = !!on;
-      log('info', on ? '🛵 Dein Restaurant ist jetzt auf der Liefer-Plattform bestellbar.' : '🛵 Lieferdienst pausiert.');
+      log('info', on ? 'Dein Restaurant ist jetzt auf der Liefer-Plattform bestellbar.' : 'Lieferdienst pausiert.');
     },
     setResPolicy(k) { if (RES[k]) S.resPolicy = k; },
     vacation(id) {
       const s = S.staff.find(x => x.id === id); if (!s) return { ok: false };
       if (isAway(s, S.time) || (s.vacFrom && s.vacFrom > S.time)) return { ok: false, msg: `${s.name} ist gerade nicht da oder hat schon Urlaub geplant.` };
       if ((s.vac || 0) < 6) return { ok: false, msg: `${s.name} hat nur noch ${Math.round(s.vac || 0)} Urlaubstage.` };
-      const d = new Date(S.time), start = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).getTime();
-      s.vacFrom = start; s.vacUntil = start + 7 * DAY; s.vac -= 6; s.vacBack = false;
-      log('info', `🏖️ ${s.name} hat ab morgen eine Woche Urlaub (noch ${Math.round(s.vac)} Tage übrig).`);
+      const start = U.day0(S.time, 1);
+      s.vacFrom = start; s.vacUntil = U.day0(start, 7); s.vac -= 6; s.vacBack = false;
+      log('info', `${s.name} hat ab morgen eine Woche Urlaub (noch ${Math.round(s.vac)} Tage übrig).`);
       return { ok: true };
     },
     setDecor(k) {
@@ -1752,24 +1956,58 @@ const Engine = (() => {
       if (S.money - cost < -15000) return { ok: false, msg: 'Nicht genug Geld für die Umgestaltung.' };
       money(-cost, 'invest', `Umgestaltung: Einrichtungsstil „${GD.decor[k].name}“`);
       S.decor = k;
-      log('good', `${GD.decor[k].icon} Neuer Einrichtungsstil: ${GD.decor[k].name}${decorFit() ? ' – passt perfekt zu deiner Küche!' : '.'}`);
+      log('good', `Neuer Einrichtungsstil: ${GD.decor[k].name}${decorFit() ? ' – passt perfekt zu deiner Küche!' : '.'}`); emit('built', 'decor');
       return { ok: true };
     },
     yearSeen() { if (S.yearReport) S.yearReport.seen = true; }
   };
 
+  // Nach jeder Aktion gelten zwischengespeicherte Rezeptwerte nicht mehr
+  for (const k in actions) { const f = actions[k]; actions[k] = (...a) => { const r = f(...a); cfgVer++; return r; }; }
+
+  /** Empfohlene Besetzung (gleichzeitig anwesende Kräfte) aus erwarteten Gästen, Karte und Plätzen */
+  function staffNeed() {
+    const est = estGuestsPerDay(), open = [0, 1, 2, 3, 4, 5, 6].reduce((a, d) => a + windowsFor(d).reduce((b, w) => b + w[1] - w[0], 0), 0) / Math.max(1, [0, 1, 2, 3, 4, 5, 6].filter(d => windowsFor(d).length).length);
+    if (!open) return { koch: 0, kellner: 0, spueler: 0 };
+    const act = activeRecipes(), avgT = act.length ? act.reduce((a, r) => a + recipeTime(r), 0) / act.length : 10;
+    const C = dayCurve(), hs = []; for (let d = 0; d < 7; d++) for (const w of windowsFor(d)) for (let m = w[0]; m < w[1]; m += 60) hs.push(C[Math.floor(m / 60) % 24]);
+    const peak = U.clamp(Math.max(...hs) / (hs.reduce((a, b) => a + b, 0) / hs.length) * 1.12, 1.4, 2.6), perMin = est / open * peak;   // Stoßzeit im Verhältnis zum Schnitt
+    const slots = 5.5 * (1 + 0.15 * up('kueche')), srv = 19 * typ().service * (up('kasse') ? 1.25 : 1) * (gear('terminal') && GD.gear.terminal.types.includes(S.type) ? 1.4 : 1);
+    const seats = Math.min(seatsTotal(), perMin * 60 * typ().stay * (1 - typ().takeaway));
+    return {
+      koch: Math.max(1, perMin * (1 + typ().pV + typ().pD) * avgT / slots / 0.95),
+      kellner: Math.max(1, seats / srv + perMin * 60 * typ().takeaway / (srv * 3)),
+      spueler: est * 3 * (typ().dishes ?? 1) / open * 1.25 / (3.3 * (1 + 0.6 * up('spuelmaschine')))
+    };
+  }
+  /** Vorschlag für ein passendes Team aus den vorliegenden Bewerbungen */
+  function suggestTeam() {
+    const need = staffNeed(), wh = Math.max(1, weeklyHours()), out = [];
+    for (const role of ['koch', 'kellner', 'spueler']) {
+      let miss = need[role] - S.staff.filter(s => s.role === role || (role === 'koch' && s.role === 'chef')).reduce((a, s) => a + coverage(s), 0);
+      const pool = S.applicants.filter(a => a.role === role && !a.azubi).sort((a, b) => b.skill / Math.pow(b.wage, 1.6) - a.skill / Math.pow(a.wage, 1.6));
+      while (miss > 0.12 && pool.length) {
+        const a = pool.shift(), full = Math.min(1, 40 / wh), c = miss > full * 0.6 ? 'vollzeit' : miss > full * 0.3 ? 'teilzeit' : 'minijob';
+        out.push({ id: a.id, name: a.name, role, contract: c, wage: a.wage, skill: a.skill });
+        miss -= Math.min(1, CONTRACTS[c].hours / wh);
+      }
+    }
+    return out;
+  }
+  const trainCost = role => role === 'koch' || role === 'chef' ? 650 : 400;
   function decorCost() { return Math.round(3000 * (1 + 0.5 * up('ambiente')) / 100) * 100; }
 
   /* ================= API für Ereignisse & UI ================= */
   const api = {
-    log, money, addEffect, effectMul, hasEffect, spawnGroup, randomGroupSize, stockQty, ingPrice, isOpen, acceptsGuests,
+    log, money, addEffect, effectMul, hasEffect, spawnGroup, rollTraits, randomGroupSize, stockQty, ingPrice, isOpen, acceptsGuests,
     up, loc, diff, theme, recipe, seatsTotal, seatsUsed, computeCtx: t => computeCtx(t), get ctx() { return ctx; },
-    get silent() { return silent; }, weeklyHours, isSick, isAway, genApplicant, terraceActive, isHot
+    get silent() { return silent; }, weeklyHours, isSick, isAway, genApplicant, terraceActive, isHot,
+    gear, trait, skill, emit, recipeHarmony, expectedPrice, nicePrice, activeRecipes, dietOf, recipeIng, staffTimeAt, windowsFor, decorFit, isSpecial, dayWeight, bump() { cfgVer++; }
   };
 
   return {
-    get S() { return S; }, set S(v) { S = v; },
-    newGame, advance, catchUp, actions, api, migrate,
+    get S() { return S; }, set S(v) { S = v; cfgVer++; cfgSig = ''; ncCache = null; ctx = null; },
+    newGame, advance, catchUp, skip, actions, api, migrate,
     on: fn => listeners.push(fn),
     info: {
       windowsFor, isOpen, acceptsGuests, nextChange, weeklyHours, coverage, staffHours, isSick, seatsTotal, seatsUsed,
@@ -1779,7 +2017,8 @@ const Engine = (() => {
       ctx: () => ctx || computeCtx(S.time), isHot, theme, loc, diff, typ, curve: dayCurve, creditLimit, loanOffer,
       tables, freeTables, TABLE_MIX, nicePrice, holidayMul,
       drinkExp, drinkPriceNow, drinkMixShares, happyNow, lunchActive, lunchExp, lunchBoost, dietOf, dietCoverage, supplierMul,
-      isAway, onVacation, inProbation, decorFit, decorCost, ambienceScore, taxFor, yearProfit, resShare, specialsMul, RES
+      isAway, onVacation, inProbation, decorFit, decorCost, ambienceScore, taxFor, yearProfit, resShare, specialsMul, RES,
+      gear, trait, skill, staffNeed, suggestTeam, trainCost, isSpecial, coverDays, dayWeight, menuMul, seasonMul, demandPerHour
     }
   };
 })();

@@ -7,7 +7,7 @@ const Main = (() => {
   const KEY = 'restaurantTycoon.save.v1';
   let lastReal = Date.now(), lastSave = 0, lastRender = 0;
   let lastPush = 0, pushing = false, pulling = false;
-  const PUSH_EVERY = 30 * 1000; // Online-Abgleich alle 30 Sekunden
+  const PUSH_EVERY = 60 * 1000; // Online-Abgleich jede Minute (und immer beim Verlassen) – schont das Datenvolumen
 
   function save() {
     const S = Engine.S; if (!S) return;
@@ -23,8 +23,11 @@ const Main = (() => {
     const S = Engine.S; if (!S || S.over) return;
     const lag = Date.now() - (S.time + (S.acc || 0));
     if (lag <= 0) return;
-    if (lag <= 10 * 60 * 1000 || S.offlineOn === false) {
-      Engine.advance(Math.min(lag, 10 * 60 * 1000));
+    if (lag <= 10 * 60 * 1000) {
+      Engine.advance(lag);
+    } else if (S.offlineOn === false) {
+      Engine.skip(lag);            // Betriebspause: Zeit springt weiter, ohne dass etwas passiert
+      S.acc = Math.max(0, Math.min(Date.now() - S.time, 60 * 1000));
     } else {
       const res = Engine.catchUp(lag);
       S.acc = Math.max(0, Math.min(Date.now() - S.time, 60 * 1000));
@@ -51,14 +54,13 @@ const Main = (() => {
       applyLoaded(S);
     } catch (e) {
       console.error(e);
-      UI.toast('Spielstand konnte nicht geladen werden.', true);
+      UI.toast('Der Spielstand konnte nicht geladen werden.', true);
       UI.st.setup.step = 1;
     }
   }
   function startNew(setup) {
     Engine.newGame({ name: setup.name, type: setup.type, theme: setup.theme, difficulty: setup.difficulty, location: setup.location });
     Engine.S.offlineOn = true;
-    UI.st.tab = 'status';
     lastReal = Date.now();
     save();
   }
@@ -72,7 +74,7 @@ const Main = (() => {
   function exportSave() {
     save();
     const S = Engine.S, json = JSON.stringify(S);
-    const done = () => UI.toast('Spielstand in die Zwischenablage kopiert – z. B. in einer Notiz speichern.');
+    const done = () => { UI.toast('Kopiert. Füge den Spielstand zum Beispiel in eine Notiz ein.'); UI.render(); };
     const download = () => {
       try {
         const blob = new Blob([json], { type: 'application/json' });
@@ -81,7 +83,7 @@ const Main = (() => {
         a.download = `${S.name.replace(/[^\wäöüÄÖÜß -]/g, '').trim() || 'restaurant'}-${U.dkey(S.time)}.json`;
         document.body.appendChild(a); a.click(); a.remove();
         setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-        UI.toast('Spielstand als Datei gespeichert.');
+        UI.toast('Spielstand als Datei gespeichert.'); UI.render();
       } catch (e) { UI.toast('Sichern hier nicht möglich.', true); }
     };
     try { navigator.clipboard.writeText(json).then(done, download); } catch (e) { download(); }
@@ -157,7 +159,7 @@ const Main = (() => {
       const data = await Cloud.join(code);
       applyLoaded(data);
       lastPush = Date.now();
-      UI.st.tab = 'status'; UI.st.syncOpen = false;
+      UI.go('restaurant/live', true); UI.st.syncOpen = false;
       UI.toast('Spielstand geladen – Sync ist aktiv.');
     } catch (e) {
       UI.toast(Cloud.status.error === 'offline' ? 'Keine Internetverbindung.' : (e.message || 'Verbinden fehlgeschlagen.'), true);
@@ -170,18 +172,23 @@ const Main = (() => {
     const S = Engine.S;
     if (S && !S.over) syncClock(30); // immer Echtzeit, gekoppelt an die echte Uhr
     // Oberfläche einmal pro Sekunde auffrischen (nach Klicks sofort) – schont Akku und Eingaben
-    if (document.visibilityState === 'visible' && now - lastRender >= 1000) { lastRender = now; UI.render(); }
+    if (document.visibilityState === 'visible' && now - lastRender >= 1000) { lastRender = now; UI.render(true); }
     if (S && now - lastSave > 10000) save();
     // Nur das Gerät, auf dem gerade gespielt wird, lädt hoch
     if (S && Cloud.on && document.visibilityState === 'visible' && now - lastPush > PUSH_EVERY) cloudPush();
   }
 
   function boot() {
+    // „Zum Startbildschirm hinzufügen“ gibt es nur im Netz – beim Öffnen per Doppelklick wäre es ein Fehler in der Konsole
+    if (/^https?:$/.test(location.protocol)) { const l = document.createElement('link'); l.rel = 'manifest'; l.href = 'manifest.webmanifest'; document.head.appendChild(l); }
     UI.init();
     if (hasSave()) UI.st.setup.step = 0;
+    // Gibt es einen Spielstand, geht es direkt weiter. Mit Geräte-Sync erst kurz nachsehen,
+    // ob auf einem anderen Gerät weitergespielt wurde (höchstens zweieinhalb Sekunden).
+    const resume = () => { if (!Engine.S && hasSave() && UI.st.setup.step === 0) { loadGame(); UI.render(); } };
+    if (Cloud.on) Promise.race([cloudPull(), new Promise(r => setTimeout(r, 2500))]).then(resume); else resume();
     UI.render();
     setInterval(loop, 250);
-    cloudPull(); // beim Start nachsehen, ob auf einem anderen Gerät weitergespielt wurde
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'hidden') { save(); lastPush = 0; cloudPush(true); }
       else if (Engine.S) syncClock(30); // nach dem Aufwecken die fehlende Zeit nachholen
