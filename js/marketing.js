@@ -240,7 +240,7 @@ const Marketing = (() => {
     const t = S.time;
     let wage = 0;
     if (S.staff.length) {
-      wage = S.staff.reduce((a, s) => a + s.wage / Engine.info.marketWage(s.role, s.skill) - 1, 0) / S.staff.length * 120;
+      wage = S.staff.reduce((a, s) => a + s.wage / (s.azubi ? GD.azubi.wage : Engine.info.marketWage(s.role, s.skill)) - 1, 0) / S.staff.length * 120;
     }
     let ads = 0;
     for (const a of S.ads) if (a.emp) { const end = a.empUntil || a.until; if (end > t) ads += a.emp * U.clamp(1 - (t - a.start) / (end - a.start), 0, 1); }
