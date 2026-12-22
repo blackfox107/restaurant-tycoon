@@ -988,13 +988,13 @@ const Engine = (() => {
     if (g.stockout) S.today.stockouts += g.stockout;
   }
 
+  const serviceNow = seated => U.clamp(35 + ctx.waiterSkill * 0.45 + 25 * Math.min(1, ctx.serviceCap / Math.max(1, seated)) + skill('gastgeber') * 1.5 - (ctx.waiters < 0.2 ? 45 : 0), 0, 100);
+  /** timer = Minuten bei entspanntem Service. Wie schnell sie vergehen, hängt jede Minute davon ab, wer gerade da ist:
+      So bringen neue Leute und dein Mithelfen auch den Gästen etwas, die schon sitzen. */
   function seatGroup(g) {
     g.state = 'seated'; g.stT = S.time;
-    const seated = seatsUsed() + g.seats;
-    const load = ctx.serviceCap > 0 ? Math.max(1, seated / ctx.serviceCap) : 6;
-    g.timer = U.rnd(2, 5) * Math.pow(load, 1.5);
-    g.service = U.clamp(35 + ctx.waiterSkill * 0.45 + 25 * Math.min(1, ctx.serviceCap / Math.max(1, seated)) + skill('gastgeber') * 1.5 -
-      (ctx.waiters < 0.2 ? 45 : 0), 0, 100);
+    g.timer = U.rnd(2, 5); g.prog = 0;
+    g.service = serviceNow(seatsUsed() + g.seats);
     if (!g.delivery) { const h = new Date(S.time).getHours(); (S.today.hr = S.today.hr || new Array(24).fill(0))[h] += g.size; }
     emit('seat', g);
   }
@@ -1190,8 +1190,10 @@ const Engine = (() => {
       }
     }
     processReservations(t);
+    const load = ctx.serviceCap > 0 ? Math.max(1, seatsUsed() / ctx.serviceCap) : 0, takeSpeed = load ? 1 / Math.pow(load, 1.5) : 1 / 15, billSpeed = load ? 1 / load : 1 / 4;
     for (const g of S.groups.slice()) {
       const dt = (S.time - g.stT) / MIN;
+      if (g.prog === undefined && (g.state === 'seated' || g.state === 'paying')) { g.prog = 0; g.timer = Math.min(g.timer || 3, 5); }
       const pat = (0.5 + 0.5 * ((GD.segments[g.seg] || {}).patience || 1)) * (X() ? Extras.patience(S, g) : 1);
       switch (g.state) {
         case 'wait': {
@@ -1201,7 +1203,9 @@ const Engine = (() => {
           break;
         }
         case 'seated': {
-          if (dt >= g.timer) {
+          g.prog += takeSpeed;
+          if (g.prog >= g.timer) {
+            g.service = (g.service + serviceNow(seatsUsed())) / 2;
             g.orderWait = dt; g.state = 'ordered'; g.stT = S.time;
             S.today.owSum = (S.today.owSum || 0) + dt * g.size; S.today.owN = (S.today.owN || 0) + g.size;
             orderFor(g); emit('order', g);
@@ -1224,13 +1228,13 @@ const Engine = (() => {
         case 'eating': {
           if (dt >= g.timer) {
             g.state = 'paying'; g.stT = S.time;
-            const load = ctx.serviceCap > 0 ? Math.max(1, seatsUsed() / ctx.serviceCap) : 4;
-            g.timer = U.rnd(2, 5) * load;
+            g.timer = U.rnd(2, 5); g.prog = 0;
           }
           break;
         }
         case 'paying': {
-          if (dt >= g.timer) { pay(g, false); removeGroup(g); }
+          g.prog += billSpeed;
+          if (g.prog >= g.timer) { pay(g, false); removeGroup(g); }
           break;
         }
       }
