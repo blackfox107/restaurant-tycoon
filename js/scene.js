@@ -452,10 +452,12 @@ const Scene = (() => {
     const w = Math.round(cv.parentElement.clientWidth) || 600; lastW = w; dpr = Math.min(2, window.devicePixelRatio || 1);
     const maxH = w < 620 ? Math.min(430, Math.max(300, window.innerHeight * 0.47)) : Math.min(470, Math.max(320, window.innerHeight * 0.5));
     L = buildLayout(w, maxH); W = w; HH = Math.round(L.h * L.s); cv.width = Math.round(W * dpr); cv.height = Math.round(HH * dpr); cv.style.height = HH + 'px'; sprites.clear(); waiters = []; cooks = []; boss = null; passers = [];
-    renderStatic();
-    front = document.createElement('canvas'); front.width = cv.width; front.height = cv.height; const c = front.getContext('2d'), k = L.s * dpr, st = STYLE[vm.decor] || STYLE.standard; c.setTransform(k, 0, 0, k, 0, 0); drawCounter(c, st); drawBarFront(c, st);
+    renderStatic(); renderFront();
     for (const v of vis.values()) { placeGroup(v); if (v.mode === 'in') v.mode = 'sit'; if (v.mode === 'out') vis.delete(v.g.id); }
   }
+  function renderFront() { front = document.createElement('canvas'); front.width = cv.width; front.height = cv.height; const c = front.getContext('2d'), k = L.s * dpr, st = STYLE[vm.decor] || STYLE.standard; c.setTransform(k, 0, 0, k, 0, 0); drawCounter(c, st); drawBarFront(c, st); }
+  // Die Schriften kommen oft erst nach dem ersten Bild an: dann Schild und Beschriftungen noch einmal zeichnen
+  if (document.fonts && document.fonts.load) Promise.all(['800 12px Bitter', '700 12px "Fira Sans"', '500 12px "Fira Sans"'].map(f => document.fonts.load(f))).then(() => { if (cv && vm && L) { renderStatic(); renderFront(); draw(); } }, () => {});
   function loop(t) {
     raf = 0; if (!cv || !cv.isConnected || !vm) return; const dt = Math.min(0.1, (t - lastT) / 1000 || 0.016), need = still ? 1 : lastBusy ? 0.032 : 0.09; acc += dt; lastT = t;
     if (acc >= need && document.visibilityState === 'visible' && onScreen) { if (!still) lastBusy = step(Math.min(acc, 0.12)); acc = 0; draw(); } raf = requestAnimationFrame(loop);
