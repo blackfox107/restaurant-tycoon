@@ -158,6 +158,8 @@ const Engine = (() => {
     minijob:  { name: 'Minijob',  hours: 10, share: 0.30 },
     azubi:    { name: 'Ausbildung', hours: GD.azubi.hours, share: GD.employerShare }
   };
+  // Im Spielstand steht bei Azubis „vollzeit“ und das Merkmal azubi: So kommt auch ein Gerät damit klar, auf dem noch eine ältere Version offen ist
+  const contractOf = s => CONTRACTS[s.azubi ? 'azubi' : s.contract] || CONTRACTS.vollzeit;
 
   function marketWage(role, skill) {
     return GD.roles[role].baseWage * loc().wageMul * (0.82 + skill / 220);
@@ -172,7 +174,7 @@ const Engine = (() => {
     const wage = azubi ? GD.azubi.wage : Math.max(GD.minWage, Math.round((marketWage(role, sk) * f * (1 - (emp - 50) / 800) + U.rnd(-0.7, 0.9)) * 10) / 10);
     const a = {
       id: U.id(), name: U.pick(GD.firstNames) + ' ' + U.pick(GD.lastNames), role, skill: sk, wage, traits,
-      mot: Math.round(U.clamp(U.rint(60, 86) + (emp - 45) / 5, 40, 98)), contract: azubi ? 'azubi' : 'vollzeit', expires: S.time + U.rint(2, 6) * DAY
+      mot: Math.round(U.clamp(U.rint(60, 86) + (emp - 45) / 5, 40, 98)), contract: 'vollzeit', expires: S.time + U.rint(2, 6) * DAY
     };
     if (azubi) a.azubi = true;
     return a;
@@ -190,8 +192,8 @@ const Engine = (() => {
     return out;
   }
   function staffHours(s) {
-    const base = (CONTRACTS[s.contract] || CONTRACTS.vollzeit).hours;
-    return S.overtime && s.contract !== 'azubi' ? Math.min(48, base * 1.2) : base;
+    const base = contractOf(s).hours;
+    return S.overtime && !s.azubi ? Math.min(48, base * 1.2) : base;
   }
   /** Anteil der Öffnungszeit, den diese Person abdeckt (Schichtplan-Abstraktion) */
   function coverage(s) {
@@ -1267,7 +1269,7 @@ const Engine = (() => {
     if (!ctx.staffTime) return;
     let w = 0;
     for (const s of S.staff) {
-      const c = CONTRACTS[s.contract || 'vollzeit'];
+      const c = contractOf(s);
       w += s.wage * (1 + c.share) * coverage(s) / 60;   // auch Kranke: Entgeltfortzahlung
     }
     if (ctx.temps && ctx.temps.length) {
@@ -1456,7 +1458,7 @@ const Engine = (() => {
     const spirit = Math.min(6, S.staff.filter(s => trait(s, 'teamgeist')).length * 2);
     for (const s of S.staff.slice()) {
       const mw = marketWage(s.role, s.skill);
-      const pay = s.contract === 'azubi' ? s.wage / GD.azubi.wage : s.wage / mw;
+      const pay = s.azubi ? s.wage / GD.azubi.wage : s.wage / mw;
       let target = 68 + (pay - 1) * 90 + skill('fuehrung') * 2 + (gear('pausenraum') ? 4 : 0) + spirit + (S.rep.value - 3) * 6 + Math.min(8, tipShare / 6);
       if (S.overtime) target -= 12;
       if (guestsPerStaff > 45) target -= (guestsPerStaff - 45) * 0.5;
@@ -1780,11 +1782,11 @@ const Engine = (() => {
     hire(id, contract) {
       const a = S.applicants.find(x => x.id === id); if (!a) return;
       S.applicants = S.applicants.filter(x => x !== a);
-      a.contract = a.azubi ? 'azubi' : contract && contract !== 'azubi' ? contract : 'vollzeit';
+      a.contract = !a.azubi && contract && contract !== 'azubi' ? contract : 'vollzeit';
       if (a.azubi) a.azubiStart = S.time;
       a.hired = S.time; a.days = 0; a.vac = vacProRata(S.time); delete a.expires;
       S.staff.push(a);
-      log('good', `${a.name} ist jetzt im Team: ${GD.roleName(a)}, ${CONTRACTS[a.contract].name}.`);
+      log('good', `${a.name} ist jetzt im Team: ${GD.roleName(a)}, ${contractOf(a).name}.`);
       return { ok: true, name: a.name };
     },
     /** Startteam: stellt die vorgeschlagenen Leute auf einmal ein */
@@ -1792,7 +1794,7 @@ const Engine = (() => {
     fire(id) {
       const s = S.staff.find(x => x.id === id); if (!s) return;
       const weeks = inProbation(s) ? 2 : 4;
-      const pay = s.wage * staffHours(s) * weeks * (1 + CONTRACTS[s.contract].share);
+      const pay = s.wage * staffHours(s) * weeks * (1 + contractOf(s).share);
       money(-pay, 'wages', `Kündigung ${s.name}: Lohn für ${weeks} Wochen Kündigungsfrist${weeks === 2 ? ' (Probezeit)' : ''}`);
       S.staff = S.staff.filter(x => x !== s);
       S.staff.forEach(o => o.mot = Math.max(0, o.mot - 4));
@@ -1800,12 +1802,12 @@ const Engine = (() => {
     },
     setWage(id, wage) {
       const s = S.staff.find(x => x.id === id); if (!s) return;
-      wage = Math.max(s.contract === 'azubi' ? GD.azubi.wage : GD.minWage, Math.round(wage * 10) / 10);
+      wage = Math.max(s.azubi ? GD.azubi.wage : GD.minWage, Math.round(wage * 10) / 10);
       if (wage > s.wage) s.mot = Math.min(100, s.mot + (wage - s.wage) * 6);
       else if (wage < s.wage) s.mot = Math.max(0, s.mot - (s.wage - wage) * 15);
       s.wage = wage;
     },
-    setContract(id, c) { const s = S.staff.find(x => x.id === id); if (s && CONTRACTS[c] && c !== 'azubi' && s.contract !== 'azubi') s.contract = c; },
+    setContract(id, c) { const s = S.staff.find(x => x.id === id); if (s && CONTRACTS[c] && c !== 'azubi' && !s.azubi) s.contract = c; },
     bonus(id) {
       const s = S.staff.find(x => x.id === id); if (!s) return;
       money(-200, 'wages', `Prämie für ${s.name}`);

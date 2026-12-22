@@ -26,7 +26,11 @@ const Extras = (() => {
     if (S.deko === undefined) S.deko = null;
     if (S.special === undefined) S.special = null;
     if (!S.rivals) S.rivals = GD.rivals[S.location].map(([n, t, b]) => ({ n, t, base: b, rep: Math.round((b + U.rnd(-0.1, 0.1)) * 100) / 100 }));
-    for (const s of S.staff.concat(S.applicants)) if (!s.traits) s.traits = Engine.api.rollTraits(s.role, false);
+    for (const s of S.staff.concat(S.applicants)) {
+      if (!s.traits) s.traits = Engine.api.rollTraits(s.role, false);
+      if (s.contract === 'azubi') { s.contract = 'vollzeit'; s.azubi = true; }
+      if (s.azubi && s.wage >= 12) s.wage = GD.azubi.wage;   // eine ältere Version hat auf Mindestlohn angehoben
+    }
     for (const r of S.reviews) if (!r.id) r.id = U.id();
     if (old) {
       S.boss = { xp: 0, lvl: 1, pts: 1, skills: {}, energy: 100, task: null, until: 0, mins: 0, today: 0 };
@@ -409,15 +413,15 @@ const Extras = (() => {
     }
     if (V.open > 1) { const r = Math.min(V.open, V.open * U.rnd(0.008, 0.02) + 1); V.open = Math.max(0, V.open - r * 1.08); A.money(-r, null, 'Eingelöste Gutscheine'); }
     // Ausbildung beendet?
-    for (const s of S.staff) if (s.contract === 'azubi' && S.time - (s.azubiStart || s.hired) >= GD.azubi.days * DAY) {
+    for (const s of S.staff) if (s.azubi && S.time - (s.azubiStart || s.hired) >= GD.azubi.days * DAY) {
       s.contract = 'vollzeit'; delete s.azubi; s.skill = Math.max(48, s.skill); s.mot = Math.min(100, s.mot + 15);
       s.wage = Math.max(GD.minWage, Math.round(Engine.info.marketWage(s.role, s.skill) * 9.5) / 10); S.stats.azubis++;
       A.log('good', `${s.name} hat die Ausbildung bestanden und bleibt als ${GD.roleName(s)} im Team.`); A.emit('azubi', s);
     }
   }
   /** Azubis lernen viel schneller, wenn eine erfahrene Kraft (oder du) sie anleitet */
-  function mentor(S, s) { return S.staff.find(x => x !== s && x.contract !== 'azubi' && x.skill >= 50 && (x.role === s.role || (s.role === 'koch' && x.role === 'chef'))) || (lvl(s.role === 'koch' ? 'kochen' : 'gastgeber') >= 2 ? { name: 'du selbst' } : null); }
-  const learnMul = (S, s) => s.contract !== 'azubi' ? 1 : mentor(S, s) ? GD.azubi.learn : 1.5;
+  function mentor(S, s) { return S.staff.find(x => x !== s && !x.azubi && x.skill >= 50 && (x.role === s.role || (s.role === 'koch' && x.role === 'chef'))) || (lvl(s.role === 'koch' ? 'kochen' : 'gastgeber') >= 2 ? { name: 'du selbst' } : null); }
+  const learnMul = (S, s) => !s.azubi ? 1 : mentor(S, s) ? GD.azubi.learn : 1.5;
   function skipped(S, ms) {
     S.boss.task = null; S.boss.energy = 100;
     for (const r of S.regs) { if (r.next) r.next += ms; else r.next = S.time + DAY; r.here = false; }

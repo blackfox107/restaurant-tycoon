@@ -15,8 +15,12 @@ const Events = (() => {
     const d = new Date(t);
     return new Date(d.getFullYear(), d.getMonth(), d.getDate() + dayOffset, h, 0, 0).getTime();
   }
+  // Neue Alltagsgeschichten sind im Spielstand verpackt: Eine ältere Version, die sie nicht kennt, legt sie dann folgenlos ab, statt stehen zu bleiben
+  const KNOWN = ['fridge', 'deal', 'group', 'raise', 'blogger', 'vacreq', 'noise'];
+  const kind = p => (p.data && p.data.st) || p.ev;
   function ask(S, ev, title, text, choices, def, data, hours = 8) {
-    S.pending.push({ id: U.id(), ev, title, text, choices, def, data: data || {}, deadline: S.time + hours * HOUR });
+    const old = KNOWN.includes(ev);
+    S.pending.push({ id: U.id(), ev: old ? ev : 'raise', title, text, choices, def, data: old ? data || {} : { st: ev, d: data || {} }, deadline: S.time + hours * HOUR });
     if (S.flags) (S.flags.seen = S.flags.seen || {})[ev] = S.time;
   }
   /** Anfrage einer Gruppe: nur an Tagen, an denen geöffnet ist, und nur so groß, wie Plätze da sind */
@@ -177,7 +181,7 @@ const Events = (() => {
     if (d.getFullYear() >= 2027 && !S.flags.mw27) {
       S.flags.mw27 = true; GD.minWage = 14.60;
       let n = 0;
-      for (const s of S.staff) if (s.wage < 14.6 && s.contract !== 'azubi') { s.wage = 14.6; n++; }
+      for (const s of S.staff) if (s.wage < 14.6 && !s.azubi) { s.wage = 14.6; n++; }
       A.log('info', `⚖️ Der Mindestlohn steigt auf 14,60 €/Std.${n ? ` ${n} Löhne wurden angepasst.` : ''}`);
     }
     if (S.flags.mw27) GD.minWage = 14.60;
@@ -389,8 +393,8 @@ const Events = (() => {
       ask(S, 'streit', 'Dicke Luft im Team', `${a.name} und ${b.name} sind aneinandergeraten, es ging um den Dienstplan. Die anderen bekommen es mit.`, [J('reden', 'Gespräch mit beiden führen (25 Energie)'), J('trennen', 'Getrennt einteilen'), J('nichts', 'Raushalten')], S.boss.energy >= 25 ? 'reden' : 'trennen', { a: a.id, b: b.id }); } },
     teamgeb: { w: 2.4, gap: 14, ok: S => S.staff.length >= 2, go(S) {
       const s = U.pick(S.staff); ask(S, 'teamgeb', 'Geburtstag im Team', `${s.name} hat heute Geburtstag und arbeitet trotzdem. Die Kollegen fragen, ob es eine kleine Feier gibt.`, [J('torte', 'Torte und Geschenk (45 €)'), J('karte', 'Karte vom ganzen Team (5 €)')], 'karte', { sid: s.id }); } },
-    abwerben: { w: 1.5, gap: 30, ok: S => S.staff.some(s => s.skill > 50 && s.contract !== 'azubi' && s.mot < 80), go(S) {
-      const s = U.pick(S.staff.filter(x => x.skill > 50 && x.contract !== 'azubi' && x.mot < 80)), r = S.rivals && S.rivals.length ? U.pick(S.rivals).n : 'die Konkurrenz';
+    abwerben: { w: 1.5, gap: 30, ok: S => S.staff.some(s => s.skill > 50 && !s.azubi && s.mot < 80), go(S) {
+      const s = U.pick(S.staff.filter(x => x.skill > 50 && !x.azubi && x.mot < 80)), r = S.rivals && S.rivals.length ? U.pick(S.rivals).n : 'die Konkurrenz';
       ask(S, 'abwerben', 'Die Konkurrenz wirbt ab', `${r} hat ${s.name} (${GD.roleName(s)}, Können ${Math.round(s.skill)}) ein Angebot gemacht: 1,50 € mehr pro Stunde.`, [J('mit', `Mitziehen: ${U.eur(s.wage + 1.5)} pro Stunde`), J('bonus', 'Bleibeprämie zahlen (300 €)'), J('gehen', 'Ziehen lassen')], 'bonus', { sid: s.id, r }); } },
     strom: { w: 1, gap: 150, ok: () => true, go(S) {
       ask(S, 'strom', 'Neuer Stromtarif', `Dein Versorger bietet einen Tarif mit Festpreis: 120 € Wechselgebühr, dafür ein halbes Jahr lang 10 % weniger Energiekosten.`, [J('ja', 'Wechseln (120 €)'), J('nein', 'Alten Tarif behalten')], 'nein', {}); } },
@@ -442,8 +446,8 @@ const Events = (() => {
     S.pending = S.pending.filter(x => x !== p);
     const c = choice || p.def;
     if (choice === null) A.log('info', `Ohne Antwort entschieden („${p.title}“): ${(p.choices.find(x => x.k === c) || {}).label || c}`);
-    if (resolvers[p.ev]) resolvers[p.ev](S, p.data, c, A);
+    const k = kind(p); if (resolvers[k]) resolvers[k](S, p.data.st ? p.data.d : p.data, c, A);
   }
 
-  return { daily, hourly, resolve, STORY };
+  return { daily, hourly, resolve, kind, STORY };
 })();
