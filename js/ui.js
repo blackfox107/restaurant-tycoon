@@ -32,14 +32,20 @@ const UI = (() => {
     st.dir = a !== b ? (b > a ? 'r' : 'l') : T.indexOf(q) >= T.indexOf(st.p[g] || T[0]) ? 'r' : 'l'; st.g = g; st.p[g] = q; st.menu = false; st.sheet = null; st.sel = null; Scene.select(null);
     if (path() !== from) { if (!silent) push('page'); try { window.scrollTo(0, 0); } catch (e) { /* egal */ } }
   }
-  /* Zurück-Taste auf dem Handy: schließt erst Blätter, dann geht es zur vorigen Seite */
+  /* Zurück-Taste auf dem Handy: schließt erst Blätter, dann geht es zur vorigen Seite.
+     Die Scrollposition verwaltet das Spiel selbst: „Zurück“ findet die alte Stelle wieder, nach dem Neuladen geht es oben los. */
   let depth = 0;
-  function push(kind) { try { history.pushState({ rt: ++depth, kind, path: path() }, ''); } catch (e) { /* in manchen Umgebungen gesperrt */ } }
+  try { history.scrollRestoration = 'manual'; history.replaceState(null, ''); } catch (e) { /* egal */ }
+  function push(kind) { try { history.replaceState({ ...history.state, y: Math.round(window.scrollY) }, ''); history.pushState({ rt: ++depth, kind, path: path() }, ''); } catch (e) { /* in manchen Umgebungen gesperrt */ } }
   function closeTop() {
     if (st.ask) st.ask = null; else if (st.syncOpen) st.syncOpen = false; else if (st.importOpen) st.importOpen = false; else if (st.inbox) { Engine.actions.snooze(st.inbox); st.inbox = false; } else if (st.styleOpen) st.styleOpen = false; else if (st.party) st.party = null; else if (st.offline) st.offline = null; else if (st.sheet) st.sheet = null; else if (st.menu) st.menu = false; else return false;
     return true;
   }
-  function onPop(e) { if (!closeTop()) { if (e.state && e.state.path) go(e.state.path, true); else if (Engine.S) go('restaurant/live', true); } render(); }
+  function onPop(e) {
+    if (closeTop()) { render(); return; }
+    const s = e.state || {}, from = path(); if (s.path) go(s.path, true); else if (Engine.S) go('restaurant/live', true);
+    render(); if (s.y && path() !== from) try { window.scrollTo(0, s.y); } catch (x) { /* egal */ }
+  }
   const openSheet = (k, id) => { st.sheet = { k, id }; push('sheet'); };
 
   /* ================= Meldungen ================= */
